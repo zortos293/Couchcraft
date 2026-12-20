@@ -28,6 +28,10 @@ loom {
 				vmArg "-Dcouchcraft.devScript=true"
 				programArgs "--width", "1600", "--height", "900"
 			}
+			if (project.hasProperty("couchSuite")) {
+				// Which scripted session: session (default), gameplay or shaders. See dev.couchcraft.dev.DevHarness.
+				vmArg "-Dcouchcraft.devSuite=${project.property('couchSuite')}"
+			}
 			if (project.hasProperty("couchWorld")) {
 				programArgs "--quickPlaySingleplayer", project.property("couchWorld").toString()
 			}
@@ -60,8 +64,11 @@ dependencies {
 	compileOnly "maven.modrinth:iris:${project.iris_version}"
 
 	// ./gradlew runClient -PwithIris  -> dev client with Sodium + Iris, to test compat without Prism.
-	if (project.hasProperty("withIris")) {
+	// ./gradlew runClient -PwithSodium -> Sodium alone.
+	if (project.hasProperty("withIris") || project.hasProperty("withSodium")) {
 		runtimeOnly "maven.modrinth:sodium:${project.sodium_version}"
+	}
+	if (project.hasProperty("withIris")) {
 		runtimeOnly "maven.modrinth:iris:${project.iris_version}"
 	}
 }

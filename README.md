@@ -220,6 +220,12 @@ joining, walking, looking, menus, two-, three- and four-player layouts, death, t
 quitting, rejoining, P1 on a controller, switching controllers and the settings screen. It writes captures to
 `run/couchcraft-dev/`.
 
+Add `-PcouchSuite=gameplay` for a four-player script in a fixed-seed world. It covers an arena of block entities, fluids,
+portals and mobs, status effects and screen overlays, spectating mobs, block interactions on a controller, the Nether and
+the End (dragon fight and credits), graphics settings changes and a stress pass. `-PcouchSuite=shaders` cycles through every
+shader pack in `run/shaderpacks/`. `-PwithSodium` puts Sodium on the dev client, and `-PwithIris` puts Sodium and Iris on
+it. The scripts log their checks as `CHECK PASS`/`CHECK FAIL` and frame-time samples as `PERF`.
+
 ## Known limits
 
 - Extra players can join singleplayer and LAN-host worlds, not online servers.

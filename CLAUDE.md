@@ -12,6 +12,8 @@ per-player architecture collides with Sodium and Iris.
 - `./gradlew.bat genSources` : decompiled Minecraft sources for reading signatures and Mixin targets
 - `./gradlew.bat runClient -PcouchDev=Test` : scripted 1-4 player session with virtual SDL pads, captures PNGs to `run/couchcraft-dev/`
 - add `-PwithIris` to put Sodium 0.9.4 + Iris 1.12.5 on the dev client's classpath (versions in `gradle.properties`)
+- add `-PwithSodium` for Sodium alone, and `-PcouchSuite=gameplay` (fixed-seed 4p arena, End/Nether, pad interactions, settings, stress)
+  or `-PcouchSuite=shaders` (every pack in `run/shaderpacks/`) instead of the default session script
 - `./gradlew.bat deployToPrism` : copy the jar into `%APPDATA%/PrismLauncher/instances/26.4.1 A/minecraft/mods` (replaces older couchcraft jars)
 - Backend for dev runs: `preferredGraphicsBackend:"vulkan"` or `"opengl"` in `run/options.txt`
 - Iris in dev runs: shader packs go in `run/shaderpacks/`, selection in `run/config/iris.properties` (`enableShaders`, `shaderPack`)
