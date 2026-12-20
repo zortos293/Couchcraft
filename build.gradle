@@ -35,9 +35,33 @@ loom {
 	}
 }
 
+repositories {
+	// Sodium and Iris, for the compat work in the 26.4.1 port. Only used with -PwithIris.
+	exclusiveContent {
+		forRepository {
+			maven {
+				name = "Modrinth"
+				url = "https://api.modrinth.com/maven"
+			}
+		}
+		filter {
+			includeGroup "maven.modrinth"
+		}
+	}
+}
+
 dependencies {
 	minecraft "com.mojang:minecraft:${project.minecraft_version}"
 	implementation "net.fabricmc:fabric-loader:${project.loader_version}"
+
+	// ./gradlew runClient -PwithIris  -> dev client with Sodium + Iris, to test compat without Prism.
+	// Couchcraft must keep working with neither installed, so compat code may only touch them behind a FabricLoader.isModLoaded check.
+	if (project.hasProperty("withIris")) {
+		compileOnly "maven.modrinth:sodium:${project.sodium_version}"
+		compileOnly "maven.modrinth:iris:${project.iris_version}"
+		runtimeOnly "maven.modrinth:sodium:${project.sodium_version}"
+		runtimeOnly "maven.modrinth:iris:${project.iris_version}"
+	}
 }
 
 processResources {
@@ -58,4 +82,15 @@ java {
 	withSourcesJar()
 	sourceCompatibility = JavaVersion.VERSION_25
 	targetCompatibility = JavaVersion.VERSION_25
+}
+
+// ./gradlew deployToPrism  -> builds and copies the jar into the Prism instance's mods folder, replacing older Couchcraft jars.
+// Override the folder with -PprismModsDir="C:/path/to/instance/minecraft/mods".
+def prismModsDir = file(project.findProperty("prismModsDir") ?: "${System.getenv('APPDATA')}/PrismLauncher/instances/26.4.1 A/minecraft/mods")
+tasks.register("deployToPrism", Copy) {
+	from(tasks.named("jar"))
+	into prismModsDir
+	doFirst {
+		prismModsDir.listFiles()?.findAll { it.name.startsWith("couchcraft-") && it.name.endsWith(".jar") }?.each { it.delete() }
+	}
 }
