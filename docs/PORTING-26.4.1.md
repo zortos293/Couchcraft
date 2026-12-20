@@ -106,6 +106,39 @@ Most primer entries above did not touch Couchcraft (the Hud/`GuiGraphicsExtracto
 - `LevelExtractorMixin` broadcasts "rebuild all chunks" to every player's extractor.
 - Each guest is a real player on the integrated server via a local connection (`net/`, the login/handshake mixins).
 
+## Sodium 0.9.4 internals that matter (read from the decompiled jar, `.gradle/sodium-src/`)
+
+Decompile with the Vineflower jar Loom already downloaded: `java -jar vineflower-1.12.0.jar -dgs=1 <sodium.jar> <outdir>`.
+No `mc26.4` tag exists on GitHub yet; the Modrinth maven jar is byte-identical to the one in the Prism instance.
+
+- **World renderer is per `LevelRenderer`.** `mixin.core.render.world.LevelRendererMixin` creates a `SodiumWorldRenderer` in
+  `LevelRenderer.<init>` and stores it in a `@Unique` field (`LevelRendererExtension#sodium$getWorldRenderer`). Every guest's
+  `LevelRenderer` therefore gets its own Sodium renderer: own `RenderSectionManager` (section tree, occlusion culler, render lists,
+  translucency sorting), own `UniformBufferManager`, own `ChunkBuilder`. Nothing per-camera is static.
+- **Lookups go through the singleton.** `SodiumWorldRenderer.instance()` reads `Minecraft.getInstance().levelRenderer`, and Sodium's
+  `LevelExtractorMixin` re-resolves its renderer from the singleton on every call (`checkRenderer()` in `extract`, `setLevel`,
+  `setBlocksDirty`, `setSectionDirty`, `setBlockDirty`, `setSectionDirtyWithNeighbors`, `sectionStatistics`, `countRenderedSections`),
+  ignoring the extractor's own `levelRenderer` field. So a `LevelExtractor` method called while another player is live would hit the
+  wrong Sodium renderer. Couchcraft already scopes every path that reaches them (packets via `PacketProcessorMixin`, `ClientLevel#update`
+  per player, `setLevel` inside `Couch.enter`), so no fix was needed; keep it that way when adding code that touches another player's level.
+- **Culling** runs in `LevelExtractor#extract` (inject before `SectionOcclusionGraph#consumeFrustumUpdate`), using the frustum, fog
+  (`FogStorage` on that `GameRenderer`'s `FogRenderer`) and projection (`GameRendererStorage`, captured per `GameRenderer` in
+  `renderLevel`). All per player because each guest has its own `GameRenderer`/`LevelExtractor`.
+- **Chunk data** comes from `ChunkTrackerHolder.get(level)`, per `ClientLevel`. Guests have their own `ClientLevel` (own connection),
+  so the event queue isn't shared.
+- **Teardown**: `LevelExtractor#setLevel(null)` -> `SodiumWorldRenderer#setLevel(null)` destroys the section manager and stops its builder
+  threads. Couchcraft calls that in `removeGuestNow` before `PlayerContext#destroy`, so nothing leaks when a guest leaves.
+- `LevelRenderer#endFrame` -> `SodiumWorldRenderer#endFrame` (uniform ring buffer). Couchcraft's `couchcraft$endFrameEveryPlayer`
+  already calls it for each guest.
+- Sodium's video settings call `client.levelExtractor.allChanged()`, which Couchcraft's `LevelExtractorMixin` broadcasts to every player.
+- **Cost**: each `ChunkBuilder` starts `clamp(max(cores/3, cores-6), 1, 10)` low-priority threads (or the "Chunk Builder Threads" option),
+  so 4 players run up to 4x that many. Vanilla shares one background executor.
+- Statics that exist are shared caches/config (`SodiumTerrainPipelines.programs`, options, `FrameTimeStatistics`, `Entity.setViewScale`
+  from options): same value for every player.
+
+Result: Sodium needs no compat code. Verified with `-PwithIris` (shaders off) on Vulkan and OpenGL: each viewport renders its own terrain,
+and the static quadrants are pixel-identical between captures 0.4 s apart (no flicker).
+
 ## Where Sodium and Iris collide with that design
 
 These are hypotheses to verify in their sources, in this order:
