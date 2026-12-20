@@ -14,6 +14,7 @@
 		"MouseHandlerMixin",
 		"PauseScreenMixin",
 		"PacketProcessorMixin",
+		"PostChainCacheMixin",
 		"ScreenshotMixin",
 		"SDLEventHandlerMixin",
 		"ServerLoginPacketListenerImplMixin",

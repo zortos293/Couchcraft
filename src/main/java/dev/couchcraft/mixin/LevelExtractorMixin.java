@@ -12,7 +12,8 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 /**
- * "Rebuild all chunks" requests from outside (graphics settings, F3+A, resource reloads) apply to every player's world.
+ * "Rebuild all chunks" and "rebuild the terrain sampler" requests from outside (graphics settings, F3+A, resource reloads) apply
+ * to every player's world.
  * The extractor's own per-player rebuilds (a new level, a render distance change) stay with that player.
  */
 @Mixin(LevelExtractor.class)
@@ -46,6 +47,26 @@ public abstract class LevelExtractorMixin {
 		couchcraft$broadcasting = true;
 		try {
 			Couch.forEachPlayer(() -> Minecraft.getInstance().levelExtractor.allChanged());
+		} finally {
+			couchcraft$broadcasting = false;
+		}
+
+		ci.cancel();
+	}
+
+	/**
+	 * Texture filtering and anisotropy changes (and Sodium's pixel filtering mode) ask the live player's extractor to rebuild the
+	 * terrain sampler. Every player's {@code LevelRenderer} owns one, and Sodium samples terrain through it too.
+	 */
+	@Inject(method = "resetSampler", at = @At("HEAD"), cancellable = true)
+	private void couchcraft$everyoneResetsSampler(final CallbackInfo ci) {
+		if (couchcraft$broadcasting || !Couch.isSplit()) {
+			return;
+		}
+
+		couchcraft$broadcasting = true;
+		try {
+			Couch.forEachPlayer(() -> Minecraft.getInstance().levelExtractor.resetSampler());
 		} finally {
 			couchcraft$broadcasting = false;
 		}

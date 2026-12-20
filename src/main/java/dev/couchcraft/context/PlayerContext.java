@@ -8,6 +8,9 @@ import dev.couchcraft.mixin.access.HudAccessor;
 import dev.couchcraft.mixin.access.MinecraftAccessor;
 import dev.couchcraft.mixin.access.ParticleEngineAccessor;
 import dev.couchcraft.profile.Profile;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 import net.minecraft.client.CameraType;
 import net.minecraft.client.Minecraft;
@@ -21,8 +24,10 @@ import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.client.renderer.FirstPersonHandsAndItemsRenderer;
 import net.minecraft.client.renderer.GameRenderer;
 import net.minecraft.client.renderer.LevelRenderer;
+import net.minecraft.client.renderer.PostChain;
 import net.minecraft.client.renderer.extract.LevelExtractor;
 import net.minecraft.network.Connection;
+import net.minecraft.resources.Identifier;
 import net.minecraft.util.profiling.Profiler;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.phys.HitResult;
@@ -49,6 +54,8 @@ public final class PlayerContext {
 	public final ParticleEngine particleEngine;
 	public final Gui gui;
 	public final MouseHandler mouseHandler;
+	/** A guest's own post chains, filled by {@code PostChainCacheMixin} (which says why). Empty for the primary, who uses vanilla's cache. */
+	public final Map<Identifier, Optional<PostChain>> postChains = new HashMap<>();
 
 	private @Nullable LocalPlayer player;
 	private @Nullable ClientLevel level;
@@ -204,7 +211,14 @@ public final class PlayerContext {
 
 		this.levelRenderer.close();
 		this.gameRenderer.close();
+		this.closePostChains();
 		Compat.destroy(this);
+	}
+
+	/** Frees this guest's post chains; called when the shared cache they were loaded from is replaced, and on leaving. */
+	public void closePostChains() {
+		this.postChains.values().forEach(chain -> chain.ifPresent(PostChain::close));
+		this.postChains.clear();
 	}
 
 	public Viewport viewport() {
