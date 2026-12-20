@@ -3,6 +3,76 @@
 Research notes gathered 2026-12-20, before any code changed. Treat third-party summaries as leads, and confirm every
 signature against the decompiled 26.4.1 sources (`./gradlew genSources`).
 
+## Status (2026-12-20): paused, waiting for the controller test
+
+Phases 0-4 of the port are done and committed on `port/26.4.1` (nothing pushed). Phase 5 hasn't started.
+
+| Commit | What |
+|---|---|
+| 456e37c | Phase 0: toolchain (JDK 25, Loom 1.19.7, Gradle 9.8.0) |
+| f8263cf | Phase 1: vanilla port, OpenGL + Vulkan |
+| 1b971fc | Phase 2: Sodium 0.9.4 (no compat code needed; `breaks` removed) |
+| b1f8a9c | Split-screen sound was silent on 26.4 (`Listener#update`), fixed |
+| cde1a54 | Phase 3: Iris 1.12.5, one shader pipeline per player |
+| 02f4f25 | Sound Physics Remastered paused while the screen is split |
+
+Verified by the scripted 1-4 player session (`runClient -PcouchDev=Test`), every check passing:
+- vanilla on Vulkan and OpenGL;
+- Sodium with shaders off, Vulkan and OpenGL;
+- Iris with Complementary Reimagined r5.10.1, Vulkan and OpenGL;
+- all 25 other mods of the Prism instance loaded into the dev client, Vulkan + Complementary.
+
+The Prism instance "26.4.1 A" has the current jar (still named `couchcraft-0.2.0.jar`). It launched into a world twice with no crash
+or Mixin error. No mod is disabled; Controlify was never installed.
+
+### Next steps
+
+1. **The user tests with real controllers** in "Novo mundo" (Prism, Vulkan, Complementary on):
+   1. START on a pad splits the screen and opens the profile picker; A spawns. Every viewport is fully shaded, nothing stretched or flickering.
+   2. Sticks move and look; RB/LB change hotbar slot; Y opens the inventory with a pad cursor; B closes it.
+   3. Sound: footsteps and block sounds from every player, not only music (never heard by a person since the fix).
+   4. Extra pads: START on each gives the 3- and 4-player layouts.
+   5. Optional: one player takes a Nether portal; only their view changes dimension.
+   6. Holding BACK+START on a guest's pad removes that viewport.
+
+   Problems: get `%APPDATA%/PrismLauncher/instances/26.4.1 A/minecraft/logs/latest.log`.
+2. **Phase 5**:
+   - README: 26.4.1, Sodium/Iris/Vulkan support, the known limits below, performance notes.
+   - `fabric.mod.json` description.
+   - `version=0.3.0-alpha` in `gradle.properties`.
+   - `./gradlew.bat build deployToPrism` (it replaces the old couchcraft jar).
+   - Final commit. Don't push.
+
+### Known limits and costs, for the README
+
+- Sound Physics Remastered's reverb and occlusion are paused while the screen is split (sounds play like vanilla); full effect solo.
+- OpenGL + Iris: each player's pipeline compiles on the render thread, a freeze of a few seconds (once ~12 s) when a player joins or changes
+  dimension. Vulkan compiles in the background and shares compiled shaders between players.
+- Per-player cost: Sodium starts its own chunk builder threads per player (up to 10 each); Iris builds a full pipeline per player
+  (render targets, shadow map, programs), so GPU memory grows with players.
+- Iris's `WorldRenderingSettings` is global: a pack whose per-dimension programs use different AO settings meshes everyone with the most
+  recently built pipeline's values.
+- Tested with Sodium 0.9.4, Iris 1.12.5 and Complementary r5.10.1. The Iris and Sound Physics compat Mixin configs are `required`, so an
+  incompatible future version fails at launch with a Mixin error instead of rendering wrong.
+
+### Open questions (not bugs so far)
+
+- Entity Culling culls on a background thread using whatever camera is live; watch for entities popping in guest viewports during the
+  controller test.
+- Seen once and not reproduced: a 12 s OpenGL freeze when a guest opened the inventory; one AMD GL debug message from Iris's
+  `GlShaderBindings.bind` when the host rejoined.
+- Harness quirks, not Couchcraft bugs: every virtual pad reports the name "Virtual Pad A"; the dev world gets a new random seed each run,
+  so the Nether teleport to (0, 100, 0) sometimes lands inside netherrack (dark capture).
+
+### Local dev state (gitignored, this machine only)
+
+- `run/options.txt`: `preferredGraphicsBackend:"vulkan"`. `run/config/iris.properties`: Complementary enabled, `enableDebugOptions=false`
+  (set it to `true` to dump patched shaders to `run/patched_shaders/`). `run/shaderpacks/` has Complementary. `run/mods/` is empty.
+- `run/dev-tools/`: `run-dev.ps1` (runs the scripted session and archives logs and captures to `run/dev-tools/runs/<label>/`),
+  `dump-at.ps1` (jstack during a run), `sheet.py`/`quaddiff.py` (capture contact sheets and 4p diffs). Usage in its `README.txt`.
+- JDK 25: `C:\Program Files\Microsoft\jdk-25.0.5.103-hotspot`. The system `JAVA_HOME` is JDK 21, so set `JAVA_HOME` for each Gradle call.
+- Decompiled sources: `.gradle/mcsrc/`, `.gradle/sodium-src/`, `.gradle/iris-src/`.
+
 ## Target environment (the user's Prism instance)
 
 - Instance: `%APPDATA%/PrismLauncher/instances/26.4.1 A`, game dir `minecraft/`
