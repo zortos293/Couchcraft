@@ -1,0 +1,12 @@
+{
+	"required": true,
+	"package": "dev.couchcraft.compat.sound_physics_remastered.mixin",
+	"plugin": "dev.couchcraft.compat.CompatMixinPlugin",
+	"compatibilityLevel": "JAVA_25",
+	"client": [
+		"SoundPhysicsMixin"
+	],
+	"injectors": {
+		"defaultRequire": 1
+	}
+}
