@@ -54,11 +54,13 @@ dependencies {
 	minecraft "com.mojang:minecraft:${project.minecraft_version}"
 	implementation "net.fabricmc:fabric-loader:${project.loader_version}"
 
-	// ./gradlew runClient -PwithIris  -> dev client with Sodium + Iris, to test compat without Prism.
+	// Compat code (dev.couchcraft.compat) compiles against Sodium and Iris in every build.
 	// Couchcraft must keep working with neither installed, so compat code may only touch them behind a FabricLoader.isModLoaded check.
+	compileOnly "maven.modrinth:sodium:${project.sodium_version}"
+	compileOnly "maven.modrinth:iris:${project.iris_version}"
+
+	// ./gradlew runClient -PwithIris  -> dev client with Sodium + Iris, to test compat without Prism.
 	if (project.hasProperty("withIris")) {
-		compileOnly "maven.modrinth:sodium:${project.sodium_version}"
-		compileOnly "maven.modrinth:iris:${project.iris_version}"
 		runtimeOnly "maven.modrinth:sodium:${project.sodium_version}"
 		runtimeOnly "maven.modrinth:iris:${project.iris_version}"
 	}

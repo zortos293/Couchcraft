@@ -144,6 +144,55 @@ No `mc26.4` tag exists on GitHub yet; the Modrinth maven jar is byte-identical t
 Result: Sodium needs no compat code. Verified with `-PwithIris` (shaders off) on Vulkan and OpenGL: each viewport renders its own terrain,
 and the static quadrants are pixel-identical between captures 0.4 s apart (no flicker).
 
+## Iris 1.12.5 internals that matter (decompiled the same way, `.gradle/iris-src/`)
+
+Compat code: `dev.couchcraft.compat` (`Compat` dispatches per-context hooks; `CompatMixinPlugin` skips a compat Mixin when the mod in its
+package name, `compat.<modid>.mixin`, isn't loaded) and `compat.iris`, Mixin config `couchcraft.compat.iris.mixins.json`.
+
+- **One static pipeline manager.** `Iris.pipelineManager` (private static) holds `pipelinesPerDimension`; `preparePipeline(dim)` builds
+  lazily (from `MixinLevelRenderer` at the head of `LevelRenderer.render`, on dimension change, after a reload). A pipeline owns render
+  targets resized to the live main render target in `beginLevelRendering`, the shadow map and `ShadowRenderer`, custom textures,
+  previous-frame trackers (`MatrixUniforms.Previous`, `CameraPositionTracker`) and on Vulkan a `VulkanPackResources` with its own sampler
+  heap. Shared, every player resized and overwrote the others' targets each frame (garbage and black regions in the captures).
+  Fix: `IrisCompat` gives each `PlayerContext` its own `PipelineManager`, swapped onto the static in `loadInto`/`saveFrom`
+  (`IrisAccessor`: static accessor + invoker for `Iris.createPipeline`, the factory Iris itself uses).
+- **`Iris.lastDimension`** (public static) decides when the live manager's pipelines are thrown away:
+  `MixinMinecraft_PipelineManagement.iris$resetPipeline` at the head of `updateLevelInEngines` destroys them all if the current dimension
+  differs; `setLevel`/`clearClientLevel` update it. Shared, one player entering the Nether destroyed everyone's pipelines (the guest hung
+  on "Loading terrain", the host went black). Swapped per player together with the manager.
+- **Building a `PipelineManager` has a global side effect.** Its field initializer creates a `VanillaRenderingPipeline`, whose constructor
+  writes vanilla values into `WorldRenderingSettings.INSTANCE` (chunk vertex format `COMPACT`, empty block IDs, AO 1.0). Iris's
+  `MixinRenderSectionManager` reads that vertex format when Sodium builds a `RenderSectionManager`, so the next guest's Sodium renderer got
+  the compact format; `SodiumTerrainPipelines.programs` is keyed by vertex type, so Sodium made a new `RenderPipeline`, Iris registered it
+  (`IrisPipelines.registerPipeline` bumps a version), and the live pipeline patched its shadow terrain program against a format with no
+  Iris attributes. Iris's fallback for a missing `iris_Normal` emits `const uint iris_Normal = uint(0, 0, 1);`, which doesn't compile:
+  crash in `shadow_sodium_terrain_solid.vsh`. `VanillaRenderingPipelineMixin` sends those writes to a throwaway while Couchcraft builds a
+  manager. Found by setting `enableDebugOptions=true` in `config/iris.properties`, which dumps every patched shader to `patched_shaders/`.
+- **`WorldRenderingSettings` stays global**: chunk meshing reads it on builder threads, so it can't be swapped per player. Every player
+  runs the same pack, so the values agree. Known limit: a pack whose per-dimension programs set different `ambientOcclusionLevel`,
+  `separateAo` or `voxelizeLightBlocks` meshes everyone's chunks with the settings of the most recently built pipeline.
+- **Rebuild flag.** `WorldRenderingSettings` setters flag `reloadRequired` (only the two pipeline types call them); `preparePipeline`
+  rebuilds all chunks after building a pipeline if the flag is set and is the only place that clears it. A pipeline's first
+  `beginLevelRendering` sets the block IDs and calls `levelExtractor.allChanged()` unconditionally. Through Couchcraft's broadcast, every
+  guest's first shader frame rebuilt every player's chunks twice. `PipelineManagerMixin` and `IrisRenderingPipelineMixin` start a guest
+  from a clear flag and only rebuild when the guest's pipeline really changed something.
+- **Frame uniforms**: `SystemTimeUniforms.COUNTER`/`TIMER` are static, advanced at the head of `GameRenderer.render` (Iris
+  `MixinGameRenderer.iris$startFrame`, so once per player) and reset by `preparePipeline` whenever a pipeline is built.
+  `SystemTimeUniformsMixin` ignores both while a guest is live, so `frameCounter`/`frameTime` advance once per real frame.
+- **Reloads**: `Iris.reload()` and the shader toggle go through private static `Iris.destroyEverything()`, which only sees the live
+  manager. `IrisMixin` destroys the other players' pipelines too; each player rebuilds on their next frame.
+- Global but harmless with sequential per-player rendering: `CapturedRenderingState.INSTANCE` (rewritten at the start of every
+  `LevelRenderer.render`), `ShadowRenderer` statics (`MODELVIEW`, `PROJECTION`, `FRUSTUM`, `ACTIVE`, ...; set by each player's own shadow
+  pass before their later passes read them), `HandRenderer.INSTANCE`, `PBRTextureManager.INSTANCE`, `TextureTracker`. Iris's Sodium shadow
+  render lists hang off each `RenderSectionManager`, so they're per player.
+- **Compile cost per player**: on Vulkan the `VulkanShaderCache` belongs to the render backend and caches SPIR-V by source hash, and
+  compiles run on a thread pool, so a second player's pipeline is cheap. On OpenGL each player's pipeline compiles its programs on the
+  render thread: a few seconds of freeze (up to ~12 s observed with Complementary on AMD) when a player joins or changes dimension.
+- Harmless log noise from Complementary r5.10.1: "block ID map entry for block.10104: stone_slab has no property variant".
+
+Verified with Complementary Reimagined r5.10.1 on Vulkan and OpenGL: each viewport has its own shading, shadows, sky and fog, the Nether
+guest gets the Nether pipeline while the others keep the Overworld, and a guest joining causes no chunk rebuild for the others.
+
 ## Where Sodium and Iris collide with that design
 
 These are hypotheses to verify in their sources, in this order:

@@ -1,5 +1,6 @@
 package dev.couchcraft.context;
 
+import dev.couchcraft.compat.Compat;
 import dev.couchcraft.input.Gamepad;
 import dev.couchcraft.input.PadController;
 import dev.couchcraft.mixin.access.CloudRendererInvoker;
@@ -140,6 +141,7 @@ public final class PlayerContext {
 			slot, name, profileId, gameRenderer, levelRenderer, levelExtractor, particleEngine, gui, new MouseHandler(minecraft)
 		);
 		context.reloadResources(minecraft);
+		Compat.create(context);
 		return context;
 	}
 
@@ -169,6 +171,7 @@ public final class PlayerContext {
 		this.cameraType = minecraft.options.getCameraType();
 		this.smoothCamera = minecraft.options.smoothCamera;
 		this.keys.saveFromLive();
+		Compat.save(this);
 	}
 
 	void loadInto(final Minecraft minecraft) {
@@ -190,6 +193,7 @@ public final class PlayerContext {
 		minecraft.options.setCameraType(this.cameraType);
 		minecraft.options.smoothCamera = this.smoothCamera;
 		this.keys.loadIntoLive();
+		Compat.load(this);
 	}
 
 	/** Frees GPU resources. Only for guests, after their state has been unloaded from the singleton. */
@@ -200,6 +204,7 @@ public final class PlayerContext {
 
 		this.levelRenderer.close();
 		this.gameRenderer.close();
+		Compat.destroy(this);
 	}
 
 	public Viewport viewport() {

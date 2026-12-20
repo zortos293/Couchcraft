@@ -20,7 +20,8 @@
 		]
 	},
 	"mixins": [
-		"couchcraft.mixins.json"
+		"couchcraft.mixins.json",
+		"couchcraft.compat.iris.mixins.json"
 	],
 	"depends": {
 		"fabricloader": ">=0.20.1",
