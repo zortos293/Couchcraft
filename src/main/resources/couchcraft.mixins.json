@@ -7,7 +7,6 @@
 		"ClientConfigurationPacketListenerImplMixin",
 		"ClientHandshakePacketListenerImplMixin",
 		"ClientPacketListenerMixin",
-		"GlCommandEncoderMixin",
 		"GuiMixin",
 		"IntegratedServerMixin",
 		"LevelExtractorMixin",
@@ -28,6 +27,7 @@
 		"access.HudAccessor",
 		"access.KeyMappingAccessor",
 		"access.MinecraftAccessor",
+		"access.MouseHandlerAccessor",
 		"access.ParticleEngineAccessor",
 		"access.ToggleKeyMappingAccessor"
 	],

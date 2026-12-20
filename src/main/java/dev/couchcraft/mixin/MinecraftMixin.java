@@ -115,9 +115,9 @@ public abstract class MinecraftMixin {
 		return original.call(instance) || current != null && current.pad != null;
 	}
 
-	@WrapOperation(method = "renderFrame", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/gui/Gui;update()V"))
-	private void couchcraft$guiUpdateAsPrimary(final Gui instance, final Operation<Void> original) {
-		Couch.asPrimary(() -> original.call(instance));
+	@WrapOperation(method = "renderFrame", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/gui/Gui;update(Lnet/minecraft/client/DeltaTracker;)V"))
+	private void couchcraft$guiUpdateAsPrimary(final Gui instance, final DeltaTracker deltaTracker, final Operation<Void> original) {
+		Couch.asPrimary(() -> original.call(instance, deltaTracker));
 	}
 
 	@WrapOperation(method = "renderFrame", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/multiplayer/ClientLevel;update()V"))
@@ -151,7 +151,7 @@ public abstract class MinecraftMixin {
 		int framerateLimit = instance.gameRenderState().framerateLimit;
 		Couch.forEachGuest(() -> {
 			Minecraft minecraft = Minecraft.getInstance();
-			minecraft.gui.update();
+			minecraft.gui.update(deltaTracker);
 			if (minecraft.isGameLoadFinished() && advanceGameTime && minecraft.level != null) {
 				minecraft.level.update();
 			}

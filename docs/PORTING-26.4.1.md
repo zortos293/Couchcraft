@@ -71,6 +71,28 @@ signature against the decompiled 26.4.1 sources (`./gradlew genSources`).
   `SoundEngine`, `Screenshot`, `Tutorial`, `FirstPersonHandsAndItemsRenderer`: not covered by the primer. Mixin `required: true` with
   `defaultRequire: 1` makes every broken injection fail loudly at class load, which is the fastest way to find them.
 
+### What actually changed for Couchcraft (verified against the 26.4.1 sources)
+
+Most primer entries above did not touch Couchcraft (the Hud/`GuiGraphicsExtractor`/`Renderable` changes compiled as-is). Only these did:
+
+- `Gui#update(DeltaTracker)`: `MinecraftMixin` target and the guest's call in `couchcraft$extractEveryPlayer`.
+- `MouseHandler#xpos()/ypos()` removed (fields `xpos`/`ypos` still exist, private): new `access.MouseHandlerAccessor`, used by `PadController`.
+- `KeyEvent` record gained a `boolean repeat` component.
+- `Connection#initiateServerboundPlayConnection(ServerConnectionDetails, ClientLoginPacketListener)`; build the details with
+  `ServerConnectionDetails.local(socketAddress)` exactly like `Minecraft#doWorldLoad`.
+- **Vanilla fixed the GL blit bug**: `GlCommandEncoder#copyTextureToTexture` now passes end coordinates (`sourceX + width`, ...) to
+  `DirectStateAccess#blitFrameBuffers`. `GlCommandEncoderMixin` would have added the offsets twice, so it was deleted.
+- Every other Mixin target (Minecraft, Gui, Window, SDLEventHandler, TextInputManager, Tutorial, Screenshot, SoundEngine, PauseScreen,
+  packet listeners, IntegratedServer, PacketProcessor, ServerLoginPacketListenerImpl, LevelExtractor, all accessors) checked by hand: unchanged.
+
+### Backend orientation (why Compositor needs no Vulkan special case)
+
+- GL: `GlDevice` calls `glClipControl(GL_LOWER_LEFT, GL_ZERO_TO_ONE)`, so NDC y=-1 lands in memory row 0.
+- Vulkan: `VulkanRenderPass#setViewport` uses a positive height (no flip), so NDC y=-1 also lands in memory row 0.
+- So texture memory is laid out the same on both backends (row 0 = bottom of the picture). `VulkanGpuSurface#blitFromTexture` flips Y
+  when presenting (`dstOffsets` run `copyHeight -> 0`), and `VulkanCommandEncoder#copyTextureToTexture` is a plain `vkCmdCopyImage` in memory
+  coordinates, like GL's blit. Compositor's bottom-left math is therefore correct on both; confirmed with captures on both backends.
+
 ## How Couchcraft works (what the compat work must respect)
 
 - `PlayerContext` holds everything vanilla keeps as "the" player on the `Minecraft` singleton. Guests get their own `GameRenderer`,
@@ -80,8 +102,7 @@ signature against the decompiled 26.4.1 sources (`./gradlew genSources`).
   are per player without touching the real window.
 - `Compositor` copies each player's `mainRenderTarget` color texture into one window-sized `TextureTarget` with
   `CommandEncoder.copyTextureToTexture`, assuming a bottom-left origin on every backend. Vanilla then presents it.
-- `GlCommandEncoderMixin` fixes a GL-backend bug (`glBlitFramebuffer` got width/height instead of end coords). On Vulkan this class never
-  loads; check the Vulkan encoder's `copyTextureToTexture` honours offsets and origin the same way.
+- (26.3 only) `GlCommandEncoderMixin` fixed a GL-backend blit bug; 26.4.1 fixed it in vanilla and the mixin is gone (see above).
 - `LevelExtractorMixin` broadcasts "rebuild all chunks" to every player's extractor.
 - Each guest is a real player on the integrated server via a local connection (`net/`, the login/handshake mixins).
 
