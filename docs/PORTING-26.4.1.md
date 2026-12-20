@@ -82,6 +82,11 @@ Most primer entries above did not touch Couchcraft (the Hud/`GuiGraphicsExtracto
   `ServerConnectionDetails.local(socketAddress)` exactly like `Minecraft#doWorldLoad`.
 - **Vanilla fixed the GL blit bug**: `GlCommandEncoder#copyTextureToTexture` now passes end coordinates (`sourceX + width`, ...) to
   `DirectStateAccess#blitFrameBuffers`. `GlCommandEncoderMixin` would have added the offsets twice, so it was deleted.
+- **Silent change, no compile error**: `com.mojang.blaze3d.audio.Listener#setTransform` now only stores the transform; the new
+  `update()` makes the `alListener` calls, and vanilla's `SoundEngine#updateSource` calls both. `SoundEngineMixin` parked the listener
+  with `setTransform` alone, so in split screen OpenAL kept the host's pre-split position while sounds were placed around the origin:
+  everything but music (relative) went silent. It now calls `update()` too. Missed in the first pass because injection targets still
+  matched; when porting, also diff the bodies of methods a Mixin replaces or cancels.
 - Every other Mixin target (Minecraft, Gui, Window, SDLEventHandler, TextInputManager, Tutorial, Screenshot, SoundEngine, PauseScreen,
   packet listeners, IntegratedServer, PacketProcessor, ServerLoginPacketListenerImpl, LevelExtractor, all accessors) checked by hand: unchanged.
 

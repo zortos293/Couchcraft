@@ -43,7 +43,11 @@ public abstract class SoundEngineMixin {
 	private void couchcraft$parkListener(final Camera camera, final CallbackInfo ci) {
 		if (SoundRouter.active()) {
 			if (this.loaded) {
-				this.executor.execute(() -> this.listener.setTransform(SoundRouter.ORIGIN_LISTENER));
+				// Since 26.4 setTransform only stores the transform; update() is what moves the OpenAL listener.
+				this.executor.execute(() -> {
+					this.listener.setTransform(SoundRouter.ORIGIN_LISTENER);
+					this.listener.update();
+				});
 			}
 
 			ci.cancel();
