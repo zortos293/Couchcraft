@@ -14,6 +14,7 @@ import com.mojang.logging.LogUtils;
 import dev.couchcraft.context.Couch;
 import dev.couchcraft.context.PlayerContext;
 import dev.couchcraft.input.Gamepad;
+import dev.couchcraft.input.Gamepads;
 import java.lang.reflect.Field;
 import java.util.ArrayList;
 import java.util.IdentityHashMap;
@@ -31,6 +32,7 @@ import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.client.renderer.LevelRenderer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.resources.ResourceKey;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.EntityTypes;
@@ -40,6 +42,7 @@ import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
+import net.minecraft.world.phys.Vec3;
 import org.jspecify.annotations.Nullable;
 import org.lwjgl.sdl.SDLGamepad;
 import org.slf4j.Logger;
@@ -57,12 +60,16 @@ final class DevGameplay {
 	private static final Logger LOGGER = LogUtils.getLogger();
 	private static final String MOB = "NoAI:1b,Silent:1b,PersistenceRequired:1b,Invulnerable:1b";
 	private static List<DevHarness.Step> steps = new ArrayList<>();
+	/** Where the last {@link #tp} put each slot's feet, and the point it looks at. */
+	private static final Vec3[] TP_FEET = new Vec3[4];
+	private static final Vec3[] TP_LOOK = new Vec3[4];
 	private static long time;
 	static int ox;
 	static int oy;
 	static int oz;
 	static int fy;
 	private static @Nullable BlockPos placedAt;
+	private static @Nullable BlockPos brokenAt;
 	private static final Map<PlayerContext, Object> SAMPLERS = new IdentityHashMap<>();
 
 	private DevGameplay() {
@@ -79,10 +86,18 @@ final class DevGameplay {
 		at(200L, "perf 1p", () -> perfBegin("1p-arena"));
 		at(5_000L, "perf end", DevHarness::perfEnd);
 
-		at(500L, "attach pad, P2 joins with it", DevHarness.PAD::attach);
-		at(1_000L, "pad presses START", () -> DevHarness.PAD.button(Gamepad.START, true));
-		at(300L, "pad releases START", () -> DevHarness.PAD.button(Gamepad.START, false));
-		at(1_000L, "pad presses A (suggested profile)", () -> DevHarness.PAD.button(Gamepad.A, true));
+		// Each press waits for what it needs: on OpenGL with shaders the render thread can stall for seconds while pipelines compile,
+		// and a press before the pad is seen (or before the picker is open) is lost.
+		at(500L, "attach pad, P2 joins with it", () -> {
+			DevHarness.PAD.attach();
+			holdUntil("pad connected", 30_000L, () -> !Gamepads.connected().isEmpty());
+		});
+		at(500L, "pad presses START", () -> DevHarness.PAD.button(Gamepad.START, true));
+		at(300L, "pad releases START", () -> {
+			DevHarness.PAD.button(Gamepad.START, false);
+			holdUntil("P2's profile picker", 30_000L, () -> Couch.contexts().stream().anyMatch(context -> context.slot == 1 && context.gui.screen() != null));
+		});
+		at(500L, "pad presses A (suggested profile)", () -> DevHarness.PAD.button(Gamepad.A, true));
 		at(300L, "pad releases A", () -> DevHarness.PAD.button(Gamepad.A, false));
 		at(1_000L, "P3 and P4 join without pads", () -> {
 			Couch.addGuestWithFreeProfile(Minecraft.getInstance(), null);
@@ -202,8 +217,9 @@ final class DevGameplay {
 		at(500L, "P2 holds stone, looks at the floor", () -> {
 			serverCommand("item replace entity " + name(1) + " weapon.mainhand with minecraft:stone 64");
 			tp(1, 16.5, 0, 0.5, 16.5, -0.5, 3.5);
+			holdForTeleport(1);
 		});
-		at(1_000L, "P2 presses LT (place)", () -> {
+		at(300L, "P2 presses LT (place)", () -> {
 			asGuest(1, minecraft -> {
 				HitResult hit = minecraft.hitResult;
 				placedAt = hit instanceof BlockHitResult block && hit.getType() == HitResult.Type.BLOCK ? block.getBlockPos().relative(block.getDirection()) : null;
@@ -219,13 +235,17 @@ final class DevGameplay {
 			checkBlockEverywhere("pad-place", placedAt, state -> state.is(Blocks.STONE), "stone");
 			capture("g06-p2-placed");
 		});
-		at(300L, "P2 presses RT (break)", () -> DevHarness.PAD.trigger(SDLGamepad.SDL_GAMEPAD_AXIS_RIGHT_TRIGGER, true));
+		at(300L, "P2 presses RT (break)", () -> {
+			// Whatever P2 aims at now: at a low frame rate LT can stay down past the use delay and place a second block in front.
+			asGuest(1, minecraft -> brokenAt = minecraft.hitResult instanceof BlockHitResult block && block.getType() == HitResult.Type.BLOCK ? block.getBlockPos() : null);
+			DevHarness.PAD.trigger(SDLGamepad.SDL_GAMEPAD_AXIS_RIGHT_TRIGGER, true);
+		});
 		at(120L, "P2 releases RT", () -> DevHarness.PAD.trigger(SDLGamepad.SDL_GAMEPAD_AXIS_RIGHT_TRIGGER, false));
-		at(1_000L, "check the block is gone everywhere", () -> checkBlockEverywhere("pad-break", placedAt, BlockState::isAir, "air"));
+		at(1_000L, "check the block is gone everywhere", () -> checkBlockEverywhere("pad-break", brokenAt, BlockState::isAir, "air"));
 		at(300L, "survival P2 starts breaking planks", () -> {
 			serverCommand("gamemode survival " + name(1));
-			if (placedAt != null) {
-				cmd("setblock %d %d %d minecraft:oak_planks", placedAt.getX(), placedAt.getY(), placedAt.getZ());
+			if (brokenAt != null) {
+				cmd("setblock %d %d %d minecraft:oak_planks", brokenAt.getX(), brokenAt.getY(), brokenAt.getZ());
 			}
 		});
 		at(500L, "P2 holds RT", () -> DevHarness.PAD.trigger(SDLGamepad.SDL_GAMEPAD_AXIS_RIGHT_TRIGGER, true));
@@ -238,8 +258,9 @@ final class DevGameplay {
 			cmd("setblock %d %d %d minecraft:chest[facing=east]", ox + 13, fy, oz);
 			cmd("item replace block %d %d %d container.0 with minecraft:diamond 5", ox + 13, fy, oz);
 			tp(1, 16.5, 0, 0.5, 13.5, 0.5, 0.5);
+			holdForTeleport(1);
 		});
-		at(1_000L, "P2 presses LT (open chest)", () -> DevHarness.PAD.trigger(SDLGamepad.SDL_GAMEPAD_AXIS_LEFT_TRIGGER, true));
+		at(300L, "P2 presses LT (open chest)", () -> DevHarness.PAD.trigger(SDLGamepad.SDL_GAMEPAD_AXIS_LEFT_TRIGGER, true));
 		at(120L, "P2 releases LT", () -> DevHarness.PAD.trigger(SDLGamepad.SDL_GAMEPAD_AXIS_LEFT_TRIGGER, false));
 		at(1_000L, "capture P2's chest screen", () -> {
 			capture("g08-p2-chest");
@@ -251,8 +272,9 @@ final class DevGameplay {
 		at(500L, "P2 holds an empty map, looks up", () -> {
 			serverCommand("item replace entity " + name(1) + " weapon.mainhand with minecraft:map");
 			tp(1, 16.5, 0, 0.5, 6.5, 6.0, 0.5);
+			holdForTeleport(1);
 		});
-		at(800L, "P2 presses LT (make a map)", () -> DevHarness.PAD.trigger(SDLGamepad.SDL_GAMEPAD_AXIS_LEFT_TRIGGER, true));
+		at(300L, "P2 presses LT (make a map)", () -> DevHarness.PAD.trigger(SDLGamepad.SDL_GAMEPAD_AXIS_LEFT_TRIGGER, true));
 		at(120L, "P2 releases LT", () -> DevHarness.PAD.trigger(SDLGamepad.SDL_GAMEPAD_AXIS_LEFT_TRIGGER, false));
 		at(2_000L, "capture the map in P2's hand", () -> {
 			capture("g09-p2-map");
@@ -352,15 +374,17 @@ final class DevGameplay {
 			options.cloudStatus().set(CloudStatus.OFF);
 		}));
 		at(4_000L, "capture changed settings", () -> capture("g17-ao-off-gui4-no-clouds"));
-		at(300L, "settings back; anisotropic filtering x8", () -> {
+		at(300L, "settings back; change texture filtering", () -> {
 			rememberSamplers();
 			Couch.asPrimary(() -> {
 				var options = Minecraft.getInstance().options;
 				options.ambientOcclusion().set(true);
 				options.guiScale().set(0);
 				options.cloudStatus().set(CloudStatus.FANCY);
-				options.maxAnisotropyBit().set(3);
-				options.textureFiltering().set(TextureFilteringMethod.ANISOTROPIC);
+				// Anisotropic x8 unless a preset already has it (setting an option to its current value calls nothing).
+				boolean anisotropic = options.textureFiltering().get() == TextureFilteringMethod.ANISOTROPIC;
+				options.maxAnisotropyBit().set(anisotropic ? 2 : 3);
+				options.textureFiltering().set(anisotropic ? TextureFilteringMethod.RGSS : TextureFilteringMethod.ANISOTROPIC);
 			});
 		});
 		at(1_000L, "every player rebuilt their terrain sampler", DevGameplay::checkSamplers);
@@ -388,7 +412,11 @@ final class DevGameplay {
 
 		// Stress: far apart at render distance 16, then hundreds of entities, particles and a TNT chain.
 		at(300L, "render distance 16, players spread 400 blocks apart", () -> {
-			Couch.asPrimary(() -> Minecraft.getInstance().options.renderDistance().set(16));
+			Couch.asPrimary(() -> {
+				// Saving is what sends the new render distance to the server, as closing the video settings screen does.
+				Minecraft.getInstance().options.renderDistance().set(16);
+				Minecraft.getInstance().options.save();
+			});
 			serverCommand("gamemode spectator @a");
 			tp(1, 400.5, 40, 0.5, 600.5, 0.0, 0.5);
 			tp(2, -399.5, 40, 0.5, -600.5, 0.0, 0.5);
@@ -401,6 +429,7 @@ final class DevGameplay {
 		at(200L, "perf end", () -> {
 			perfEnd();
 			logLoad("spread");
+			checkViewDistances(16);
 		});
 		at(2_000L, "", () -> capture("g22-4p-spread-rd16"));
 		at(200L, "perf spread (settled)", () -> perfBegin("4p-spread-rd16"));
@@ -551,10 +580,11 @@ final class DevGameplay {
 
 		// West: a wall with frames and paintings, armor stands, displays, vehicles and loose entities, facing P3.
 		cmd("fill %d %d %d %d %d %d minecraft:stone_bricks", ox - 7, fy, oz - 4, ox - 7, fy + 3, oz + 4);
-		cmd("summon minecraft:item_frame %d %d %d {Facing:4b,block_pos:[I;%d,%d,%d],Item:{id:\"minecraft:compass\",count:1}}", ox - 8, fy + 1, oz - 3, ox - 8, fy + 1, oz - 3);
-		cmd("summon minecraft:glow_item_frame %d %d %d {Facing:4b,block_pos:[I;%d,%d,%d],Item:{id:\"minecraft:clock\",count:1}}", ox - 8, fy + 1, oz - 2, ox - 8, fy + 1, oz - 2);
-		cmd("summon minecraft:painting %d %d %d {facing:1b,block_pos:[I;%d,%d,%d],variant:\"minecraft:kebab\"}", ox - 8, fy + 2, oz, ox - 8, fy + 2, oz);
-		cmd("summon minecraft:painting %d %d %d {facing:1b,block_pos:[I;%d,%d,%d],variant:\"minecraft:wanderer\"}", ox - 8, fy + 1, oz + 3, ox - 8, fy + 1, oz + 3);
+		// Pos too: summon loads the NBT before moving the entity, and block_pos must be within 16 blocks of it.
+		cmd("summon minecraft:item_frame %d %d %d {Facing:4b,Pos:[%dd,%dd,%dd],block_pos:[I;%d,%d,%d],Item:{id:\"minecraft:compass\",count:1}}", ox - 8, fy + 1, oz - 3, ox - 8, fy + 1, oz - 3, ox - 8, fy + 1, oz - 3);
+		cmd("summon minecraft:glow_item_frame %d %d %d {Facing:4b,Pos:[%dd,%dd,%dd],block_pos:[I;%d,%d,%d],Item:{id:\"minecraft:clock\",count:1}}", ox - 8, fy + 1, oz - 2, ox - 8, fy + 1, oz - 2, ox - 8, fy + 1, oz - 2);
+		cmd("summon minecraft:painting %d %d %d {facing:1b,Pos:[%dd,%dd,%dd],block_pos:[I;%d,%d,%d],variant:\"minecraft:kebab\"}", ox - 8, fy + 2, oz, ox - 8, fy + 2, oz, ox - 8, fy + 2, oz);
+		cmd("summon minecraft:painting %d %d %d {facing:1b,Pos:[%dd,%dd,%dd],block_pos:[I;%d,%d,%d],variant:\"minecraft:wanderer\"}", ox - 8, fy + 1, oz + 3, ox - 8, fy + 1, oz + 3, ox - 8, fy + 1, oz + 3);
 		cmd(
 			"summon minecraft:armor_stand %d %d %d {ShowArms:1b,Rotation:[90f,0f],equipment:{head:{id:\"minecraft:diamond_helmet\",count:1,components:{\"minecraft:enchantments\":{\"minecraft:protection\":1}}},chest:{id:\"minecraft:netherite_chestplate\",count:1},mainhand:{id:\"minecraft:trident\",count:1}}}",
 			ox - 11, fy, oz - 8
@@ -681,6 +711,24 @@ final class DevGameplay {
 			// "facing" turns the target's feet towards the point unless the command is anchored at the eyes.
 			Locale.ROOT, "execute in minecraft:overworld anchored eyes run tp %s %.2f %.2f %.2f facing %.2f %.2f %.2f", name(slot), ox + x, fy + y, oz + z, ox + lookX, fy + lookY, oz + lookZ
 		));
+		TP_FEET[slot] = new Vec3(ox + x, fy + y, oz + z);
+		TP_LOOK[slot] = new Vec3(ox + lookX, fy + lookY, oz + lookZ);
+	}
+
+	/**
+	 * Holds until the slot's client shows its last {@link #tp}. After a stall the next step can run in the frame right after the command,
+	 * before the client has the teleport, and a pad press would then use the old aim.
+	 */
+	private static void holdForTeleport(final int slot) {
+		holdUntil("P" + (slot + 1) + " sees the teleport", 5_000L, () -> {
+			LocalPlayer player = slot(slot).player();
+			if (player == null || player.position().distanceToSqr(TP_FEET[slot]) > 1.0E-3) {
+				return false;
+			}
+
+			Vec3 wanted = TP_LOOK[slot].subtract(player.getEyePosition()).normalize();
+			return player.getViewVector(1.0F).dot(wanted) > 0.999;
+		});
 	}
 
 	static boolean allInWorld() {
@@ -727,6 +775,19 @@ final class DevGameplay {
 					BlockState state = minecraft.level.getBlockState(pos);
 					check(name + "-P" + (context.slot + 1), expected.test(state), pos.toShortString() + " is " + state + " (expected " + what + ")");
 				}
+			});
+		}
+	}
+
+	/** The server sends each player chunks only as far as the render distance that player's client last reported. */
+	private static void checkViewDistances(final int expected) {
+		var server = Minecraft.getInstance().getSingleplayerServer();
+		for (PlayerContext context : Couch.contexts()) {
+			String player = name(context.slot);
+			server.execute(() -> {
+				ServerPlayer serverPlayer = server.getPlayerList().getPlayerByName(player);
+				int requested = serverPlayer == null ? -1 : serverPlayer.requestedViewDistance();
+				check("view-distance-P" + (context.slot + 1), requested == expected, player + " asked for " + requested + " (expected " + expected + ")");
 			});
 		}
 	}

@@ -390,8 +390,9 @@ public final class DevHarness {
 
 			LOGGER.info("[Couchcraft/dev] {} after {} ms: {}", met ? "Ready" : "CHECK FAIL timed out waiting for", held, holdLabel);
 			holdCondition = null;
-			// Later steps keep their spacing relative to the end of the wait.
-			inWorldSince += held;
+			// Later steps keep their spacing relative to the end of the wait, even if the script was already behind when it began
+			// (stalls while a shader pipeline compiles, for example).
+			inWorldSince = Util.getMillis() - STEPS.get(step - 1).atMillis();
 		}
 
 		// One step per frame at most: after a stall, a pad press and its release must still reach the pad poll in separate frames.

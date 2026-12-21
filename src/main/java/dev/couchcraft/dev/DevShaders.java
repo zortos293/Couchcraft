@@ -54,7 +54,7 @@ final class DevShaders {
 			DevGameplay.tp(1, 16.5, 0, 0.5, 0.5, 1.0, 0.5);
 			DevGameplay.cmd("execute in minecraft:the_nether run fill -6 60 -6 6 66 6 minecraft:air");
 			DevGameplay.cmd("execute in minecraft:the_nether run fill -6 59 -6 6 59 6 minecraft:glowstone");
-			serverCommand("execute in minecraft:the_end run tp " + DevGameplay.name(2) + " 40.5 80 0.5 facing 0 70 0");
+			serverCommand("execute in minecraft:the_end run tp " + DevGameplay.name(2) + " 15.5 80 25.5 facing 0 70 0");
 			serverCommand("execute in minecraft:the_nether run tp " + DevGameplay.name(3) + " 0.5 60 0.5 facing 10 63 0.5");
 		});
 		at(1_000L, "wait for every pipeline", () -> holdUntilStable("four players, three dimensions", 240_000L));
