@@ -3,9 +3,10 @@
 Research notes gathered 2026-12-20, before any code changed. Treat third-party summaries as leads, and confirm every
 signature against the decompiled 26.4.1 sources (`./gradlew genSources`).
 
-## Status (2026-12-20): paused, waiting for the controller test
+## Status (2026-12-20): waiting for the controller test
 
-Phases 0-4 of the port are done and committed on `port/26.4.1` (nothing pushed). Phase 5 hasn't started.
+Phases 0-4 of the port are done, then a test round (gameplay and shader-pack suites over a configuration matrix) with its fixes.
+All committed on `port/26.4.1` and pushed to the fork. Phase 5 hasn't started.
 
 | Commit | What |
 |---|---|
@@ -15,15 +16,19 @@ Phases 0-4 of the port are done and committed on `port/26.4.1` (nothing pushed).
 | b1f8a9c | Split-screen sound was silent on 26.4 (`Listener#update`), fixed |
 | cde1a54 | Phase 3: Iris 1.12.5, one shader pipeline per player |
 | 02f4f25 | Sound Physics Remastered paused while the screen is split |
+| 26278fe | Shared post chains (crash with 4 players and a glowing mob) and the terrain sampler, now per player |
+| 073848c | Dev harness: `-PcouchSuite=gameplay` and `shaders`, `-PwithSodium` |
+| faf0851 | Changed options (render distance) sent on every player's connection |
+| 3e1e153 | Xaero's Minimap: two crashes fixed, one minimap per player |
+| 86b9935 | Dev harness: holds up at low frame rates, view-distance check |
+| 3b3cdd5 | JourneyMap: maps and shows player 1 only (was under 1 fps with players in 3 dimensions) |
 
-Verified by the scripted 1-4 player session (`runClient -PcouchDev=Test`), every check passing:
-- vanilla on Vulkan and OpenGL;
-- Sodium with shaders off, Vulkan and OpenGL;
-- Iris with Complementary Reimagined r5.10.1, Vulkan and OpenGL;
-- all 25 other mods of the Prism instance loaded into the dev client, Vulkan + Complementary.
+Verified by the scripted session and the two suites in 18 configurations: vanilla, Sodium and Iris on Vulkan and OpenGL, 12 shader
+packs, high and low presets, the Prism instance's 25 mods and 16 more. Every check passes (three configurations last ran before the
+view-distance check existed); see "Test matrix" at the end for the list, the bugs each part caught and the frame rates.
 
-The Prism instance "26.4.1 A" has the current jar (still named `couchcraft-0.2.0.jar`). It launched into a world twice with no crash
-or Mixin error. No mod is disabled; Controlify was never installed.
+The Prism instance "26.4.1 A" has the current jar (still named `couchcraft-0.2.0.jar`). No mod is disabled; Controlify was never
+installed.
 
 ### Next steps
 
@@ -41,19 +46,25 @@ or Mixin error. No mod is disabled; Controlify was never installed.
    - `fabric.mod.json` description.
    - `version=0.3.0-alpha` in `gradle.properties`.
    - `./gradlew.bat build deployToPrism` (it replaces the old couchcraft jar).
-   - Final commit. Don't push.
+   - Final commit. Push only if asked.
 
 ### Known limits and costs, for the README
 
+- Couchcraft runs the client tick, extract and render once per player. A mod that keeps "the" player's state on its own, or does
+  once-per-frame work in those hooks, can break; the ones found so far have compat code (below).
+- Xaero's Minimap: one minimap per player. JourneyMap: maps, and shows its minimap, for player 1 only.
 - Sound Physics Remastered's reverb and occlusion are paused while the screen is split (sounds play like vanilla); full effect solo.
+- Frame rate: four players cost 3-4.5x one player in a busy scene. On an RX 9060 XT at 1600x900: vanilla ~140 fps with four players,
+  Complementary ~45 fps.
 - OpenGL + Iris: each player's pipeline compiles on the render thread, a freeze of a few seconds (once ~12 s) when a player joins or changes
   dimension. Vulkan compiles in the background and shares compiled shaders between players.
 - Per-player cost: Sodium starts its own chunk builder threads per player (up to 10 each); Iris builds a full pipeline per player
   (render targets, shadow map, programs), so GPU memory grows with players.
 - Iris's `WorldRenderingSettings` is global: a pack whose per-dimension programs use different AO settings meshes everyone with the most
   recently built pipeline's values.
-- Tested with Sodium 0.9.4, Iris 1.12.5 and Complementary r5.10.1. The Iris and Sound Physics compat Mixin configs are `required`, so an
-  incompatible future version fails at launch with a Mixin error instead of rendering wrong.
+- Tested with Sodium 0.9.4, Iris 1.12.5, Complementary r5.10.1 and 11 other packs, Xaero's Minimap 26.6.4, JourneyMap 6.0.12. The
+  compat Mixin configs (Iris, Sound Physics, XaeroLib, Xaero's Minimap, JourneyMap) are `required`, so an incompatible future version
+  fails at launch with a Mixin error instead of rendering wrong.
 
 ### Open questions (not bugs so far)
 
@@ -61,15 +72,21 @@ or Mixin error. No mod is disabled; Controlify was never installed.
   controller test.
 - Seen once and not reproduced: a 12 s OpenGL freeze when a guest opened the inventory; one AMD GL debug message from Iris's
   `GlShaderBindings.bind` when the host rejoined.
-- Harness quirks, not Couchcraft bugs: every virtual pad reports the name "Virtual Pad A"; the dev world gets a new random seed each run,
-  so the Nether teleport to (0, 100, 0) sometimes lands inside netherrack (dark capture).
+- JourneyMap's map executor reads `Minecraft.level`/`player` off-thread (see "Other mods that assume one player").
+- Harness quirks, not Couchcraft bugs: every virtual pad reports the name "Virtual Pad A"; the session script's world gets a new
+  random seed each run (the suites use a fixed seed), so its Nether teleport to (0, 100, 0) sometimes lands inside netherrack
+  (dark capture).
 
 ### Local dev state (gitignored, this machine only)
 
 - `run/options.txt`: `preferredGraphicsBackend:"vulkan"`. `run/config/iris.properties`: Complementary enabled, `enableDebugOptions=false`
-  (set it to `true` to dump patched shaders to `run/patched_shaders/`). `run/shaderpacks/` has Complementary. `run/mods/` is empty.
+  (set it to `true` to dump patched shaders to `run/patched_shaders/`). `run/shaderpacks/` has the 12 tested packs. `run/mods/` is
+  empty (the matrix fills it per configuration and empties it again).
 - `run/dev-tools/`: `run-dev.ps1` (runs the scripted session and archives logs and captures to `run/dev-tools/runs/<label>/`),
-  `dump-at.ps1` (jstack during a run), `sheet.py`/`quaddiff.py` (capture contact sheets and 4p diffs). Usage in its `README.txt`.
+  `matrix.ps1` (the test matrix; `-List`, `-Only a,b`; base copies of the options in `base/`), `dump-at.ps1` (jstack during a run;
+  PowerShell writes the dumps as UTF-16), `fetch-modrinth.py` (downloaded the extra mods and packs into `downloads/`),
+  `sheet.py`/`quaddiff.py` (capture contact sheets and 4p diffs). Usage in its `README.txt`. `runs/pass1/` and `runs/pass2/` keep
+  the summaries, logs and jstack dumps of the runs before the last fixes.
 - JDK 25: `C:\Program Files\Microsoft\jdk-25.0.5.103-hotspot`. The system `JAVA_HOME` is JDK 21, so set `JAVA_HOME` for each Gradle call.
 - Decompiled sources: `.gradle/mcsrc/`, `.gradle/sodium-src/`, `.gradle/iris-src/`.
 
@@ -92,6 +109,8 @@ or Mixin error. No mod is disabled; Controlify was never installed.
 - **ImmediatelyFast, EntityCulling, Visuality, ParticleRain, DynamicCrosshair, NotEnoughAnimations** hook rendering/HUD. Bisect only after
   Couchcraft works with Sodium + Iris alone.
 - **BadOptimizations** is a 26.1 build running on 26.4.1; suspect it first if something odd happens.
+- Tested 2026-12-20: the instance's mods together pass the gameplay suite on Vulkan + Complementary and on OpenGL; only Sound Physics
+  needed compat code (see "Test matrix").
 
 ## Toolchain
 
@@ -168,6 +187,59 @@ Most primer entries above did not touch Couchcraft (the Hud/`GuiGraphicsExtracto
   when presenting (`dstOffsets` run `copyHeight -> 0`), and `VulkanCommandEncoder#copyTextureToTexture` is a plain `vkCmdCopyImage` in memory
   coordinates, like GL's blit. Compositor's bottom-left math is therefore correct on both; confirmed with captures on both backends.
 
+### Vanilla state that is shared between players by default (found by the gameplay suite)
+
+- **Post chains.** `ShaderManager.PostChainCache` keeps one `PostChain` per id for the whole client. `LevelRenderer` (entity outline,
+  when a glowing entity is visible), `GameRenderer#processBlurEffect` (menu blur) and `GameRenderer#preparePostEffects` (spectator
+  effects) all fetch from it, so every player ran the same `PostPass` objects. Each pass writes its `SamplerInfo` uniform into a
+  `MappableRingBuffer` (3 buffers, one fence each) and calls `rotate()` after every run, which creates a fence for the submit being
+  recorded. On the fourth run in one frame, `currentBuffer()` waits on a fence from the current submit, and both
+  `VulkanCommandEncoder#awaitSubmitCompletion` and `GlCommandEncoder#awaitSubmit` throw "Cannot wait on a fence for the current
+  submit". So four players looking at a glowing mob crashed, as would four pause menus with blur. Persistent post targets
+  (`PostChain#persistentTargets`) and `closePersistentTargets()` were shared too. Fix: `PostChainCacheMixin` (targets
+  `ShaderManager$PostChainCache`) loads a guest's chains from the same configs into `PlayerContext#postChains`; they are closed with the
+  cache on a resource reload (`ShaderManager#apply` closes the old cache) and when the guest leaves.
+- The other ring buffers are per instance and rotate once per frame per instance: `Lightmap` and `FogRenderer` (per `GameRenderer`),
+  `CloudRenderer` and `SkyRenderer` (per `LevelRenderer`). `RenderSystem`'s `DynamicGpuData` is global but grows, and rotates once per
+  frame in `endFrame`.
+- **Terrain sampler.** `LevelRenderer#chunkLayerSampler` is per renderer and recreated when
+  `levelRenderState.shouldResetChunkLayerSampler` is set by `LevelExtractor#resetSampler()`. The options callbacks for texture filtering
+  and anisotropy (and Sodium's pixel filtering mode) call it on the live extractor only. Sodium samples terrain through it
+  (`sodium$getTerrainSampler`). Fix: `LevelExtractorMixin` broadcasts it like `allChanged()`.
+- **Client options.** `Options#save()` ends with `broadcastOptions()`, which sends `ClientInformation` (render distance, language, chat
+  visibility, skin parts, main hand, particles) on `minecraft.player`'s connection only. The server caps each player's chunk radius
+  at the distance that player asked for (`ChunkMap#getPlayerViewDistance` = `clamp(requestedViewDistance, 2, serverViewDistance)`).
+  So in split screen a render distance change reached only the player whose scope saved the options. Fix: `OptionsMixin` sends them
+  for every player.
+- Already per player and fine: the camera (`gameRenderer.mainCamera()`), the `Gui` (so the screen, chat, toasts, boss bars, titles),
+  `LevelLoadTracker` (one per guest connection; the respawn `LevelLoadingScreen` opens in the guest's `Gui`).
+
+### Vanilla facts the dev suites depend on
+
+- The guest LAN players get the server's movement checks, the host doesn't (`isSingleplayerOwner`). A frame stall right as a
+  guest falls can log "Player moved too quickly" (seen twice, after a guest joined and while falling into the End portal). Harmless,
+  same as a LAN player.
+- `LevelLoadTracker`: after a respawn or dimension change the player waits up to 30 s (`CLIENT_WAIT_TIMEOUT_MS`) for their own section
+  to compile; `ClientPacketListener#hasClientLoaded()` turns true when it has. A spectator is ready at once. The respawn
+  `LevelLoadingScreen` opens in that player's `Gui`.
+- Spectator to creative keeps `abilities.flying`, so a player put back in creative after spectating hangs in the air instead of falling.
+- The End's obsidian pillars sit on a circle of radius 42 around (0, 0), one on the +X axis: (40, 80, 0) is inside a pillar (black
+  view, no hand). The suites use (15.5, 80, 25.5).
+- `/tp ... facing <pos>` turns the player's feet to the point unless the command runs `anchored eyes`.
+- `/summon` loads the NBT before moving the entity, so an item frame or painting with `block_pos` but no `Pos` is compared against
+  (0, 0, 0) and logs "Block-attached entity at invalid position".
+- In creative an empty map stays in hand when used; the filled map goes to another slot.
+- Holding use longer than `rightClickDelay` (4 ticks) repeats it. At a low frame rate a short scripted trigger press can place two blocks.
+- 26.4 SNBT: block states are plain strings (`block_state:"minecraft:diamond_block"`); game rules are snake_case (`advance_time`,
+  `spawn_mobs`, ...).
+- `GameRenderer.END_OF_FRAME_POST_EFFECT` (`minecraft:end_of_frame`) doesn't exist in vanilla resources: "Requested post effect does not
+  exist" once per `GameRenderer` and per reload is noise.
+- `FramerateLimitTracker` drops to 30 fps after 60 s and 10 fps after 10 min without input. Couchcraft counts pad input, but idle
+  virtual pads don't make any, so the matrix sets `inactivityFpsLimit:"minimized"`.
+- SDL virtual gamepads take the full axis range for triggers: minimum is released and 0 reads as half pulled (`DevPad#trigger`).
+  Real pads report 0..32767.
+- Exclusive fullscreen fails on this machine with `DISP_CHANGE_BADMODE`; the matrix uses borderless (`exclusiveFullscreen:false`).
+
 ## How Couchcraft works (what the compat work must respect)
 
 - `PlayerContext` holds everything vanilla keeps as "the" player on the `Minecraft` singleton. Guests get their own `GameRenderer`,
@@ -178,8 +250,12 @@ Most primer entries above did not touch Couchcraft (the Hud/`GuiGraphicsExtracto
 - `Compositor` copies each player's `mainRenderTarget` color texture into one window-sized `TextureTarget` with
   `CommandEncoder.copyTextureToTexture`, assuming a bottom-left origin on every backend. Vanilla then presents it.
 - (26.3 only) `GlCommandEncoderMixin` fixed a GL-backend blit bug; 26.4.1 fixed it in vanilla and the mixin is gone (see above).
-- `LevelExtractorMixin` broadcasts "rebuild all chunks" to every player's extractor.
+- `LevelExtractorMixin` broadcasts "rebuild all chunks" and "rebuild the terrain sampler" to every player's extractor.
+- `PostChainCacheMixin` gives each guest their own post chains (entity outline, blur, spectator effects), and `OptionsMixin` sends
+  changed options on every player's connection; see "Vanilla state that is shared between players by default" above.
 - Each guest is a real player on the integrated server via a local connection (`net/`, the login/handshake mixins).
+- Mod compat lives in `compat/<mod id>/` with its own `couchcraft.compat.<mod id>.mixins.json`; `CompatMixinPlugin` applies a config
+  only when that mod is installed. Mixins into other mods use string targets, so there is no build dependency on them.
 
 ## Sodium 0.9.4 internals that matter (read from the decompiled jar, `.gradle/sodium-src/`)
 
@@ -277,3 +353,90 @@ These are hypotheses to verify in their sources, in this order:
    and frame-global uniforms advanced once per real frame, not once per player.
 3. **Iris on Vulkan** is brand new. Keep a per-step check that the same behaviour holds on OpenGL (`preferredGraphicsBackend:"opengl"`) so a
    Vulkan-only Iris bug isn't mistaken for a Couchcraft bug.
+
+## Other mods that assume one player (found by the extra-mods run)
+
+Xaero's Minimap 26.6.4 with its bundled XaeroLib 1.8.12 crashed split screen twice, and JourneyMap 6.0.12 slowed it to under 1 fps.
+All three are All Rights Reserved: only their class and method signatures were read, with `javap`, to place the Mixins.
+
+- **XaeroLib ends its GPU frame per extract.** `MixinGameRendererFabric` injects at the tail of `GameRenderer#extract` and calls
+  `ClientEvents#onPostRenderTick`, which rotates the `DynamicGpuDataStorageMapped` behind each `CustomUniform`, clears its immediate
+  buffers and ends its `StagedVertexBuffer` frames. Couchcraft extracts once per player, so three players rotated the uniforms'
+  three-slot ring all the way round within one submit, and the minimap's next uniform write waited on a current-submit fence (the same
+  crash as the shared post chains). Fix: `compat/xaerolib` cancels `onPostRenderTick` for guests; the primary extracts first, so the
+  frame ends once, before any player renders.
+- **Xaero's Minimap closes the other connection's session.** Sessions are per `ClientPacketListener` (`HudSession#getForPlayer` reads
+  `LocalPlayer.connection`), but `XaeroMinimapCore#onPlayNetHandler`, run at each login, closes the static `currentSession` first
+  ("Previous hud session still active. Probably using MenuMobs. Forcing it to end..."). A guest joining closed the primary's session,
+  chunk textures included, and the primary's minimap then wrote into a closed texture. Fix: `compat/xaerominimap` skips that first
+  `cleanupCurrentSession()` during a guest's login, so every player keeps their own minimap session; each still closes with its own
+  connection. Each viewport then shows its own minimap, position and dimension. (The log line still appears; it comes before the
+  skipped call.)
+- **JourneyMap maps for one player.** Its client tick (`StateTickHandler#onClientTick`, on Fabric's END_CLIENT_TICK, which Couchcraft
+  fires per player) runs `MappingMonitorTask`, which stops and restarts mapping whenever the player's dimension differs from the last
+  one it saw. With players in three dimensions that ran several times per frame, each time closing its chunk cache files (with an
+  fsync) and reloading its config files: 2-3 s frames, found with `jstack` during the run. Its minimap is one instance too, so guests
+  saw the host's coordinates and the last ticked player's biome. Fix: `compat/journeymap` skips the tick and the minimap
+  (`HudOverlayHandler#onRenderOverlay`) for guests, so JourneyMap maps and shows player 1 only; the three-dimension phase went from
+  0.6 to 84 fps. Open: its map tasks run on its own executor, and the bytecode shows them reading `Minecraft.level`
+  (`BaseMapTask#performTask`, null checks) and `Minecraft.player` (`MapPlayerTask#isTaskObsolete`) there, which can be a guest at
+  that instant. Not seen to put a guest's chunks into the host's map, but not ruled out either.
+- The other extra mods went through both suites with no compat code, no errors and no failed checks (not inspected feature by
+  feature): Jade, AppleSkin, Dynamic FPS, LambDynamicLights, JEI, EMF + ETF, 3D Skin Layers, Mouse Tweaks, Sodium Extra, Reese's
+  Sodium Options, C2ME, FerriteCore. AppleSkin's JEI integration Mixin fails to apply
+  (`JEIRenderHelperMixin`, invalid descriptor against JEI 32.5.0.18): an AppleSkin/JEI version mismatch, logged and skipped, not
+  Couchcraft.
+
+## Test matrix (2026-12-20)
+
+Run with the local `run/dev-tools/matrix.ps1` (gitignored; the suites themselves are in the repo: `-PcouchSuite=gameplay|shaders`).
+Each configuration writes `run/options.txt`, `run/config/iris.properties`, `run/config/sodium-options.json` and `run/mods/`, runs one
+suite and summarizes the CHECK and PERF lines. Every run: no vsync, max framerate 260 (which vanilla treats as unlimited), AFK
+throttle off, borderless fullscreen. Window 1600x900, so each 4p viewport is 798x448. AMD RX 9060 XT, AMD proprietary driver.
+
+| Configuration | Suite | Result |
+|---|---|---|
+| vanilla, Vulkan / OpenGL | gameplay | 59/59 each |
+| Sodium, Vulkan / OpenGL | gameplay | 55/55 (before the view-distance check existed) / 59/59 |
+| Sodium, Vulkan | session (the original script) | 18 captures, all correct |
+| Sodium + Iris, shaders off, Vulkan | gameplay | 55/55 |
+| Sodium + Iris + Complementary Reimagined, Vulkan / OpenGL | gameplay | 59/59 each |
+| 12 shader packs, Vulkan / OpenGL | shaders | 17/17 each |
+| "high" preset (render distance 24, improved transparency, mipmaps 4, anisotropic x8, biome blend 7, clouds 128), vanilla / Sodium, Vulkan | gameplay | 59/59 each |
+| "low" preset (render distance 4, simulation 5, no AO, no clouds, minimal particles, GUI scale 2), Iris + Complementary, Vulkan | gameplay | 59/59 |
+| Sodium with fog occlusion, entity and face culling and terrain sorting off, 1 builder thread, Vulkan | gameplay | 55/55 |
+| The Prism instance's 25 mods (Sodium, Iris, ImmediatelyFast, Entity Culling, Lithium, Visuality, Particle Rain, ...), Vulkan + Complementary | gameplay | 59/59 |
+| The same, OpenGL, shaders off | gameplay | 59/59 |
+| The same plus 16 more (Jade, AppleSkin, Xaero's Minimap, JourneyMap, Dynamic FPS, LambDynamicLights, JEI + MezzConfig, EMF + ETF, 3D Skin Layers, Mouse Tweaks, Sodium Extra, Reese's Sodium Options, C2ME, FerriteCore), Vulkan + Complementary | gameplay, session | 59/59; 18 captures, all correct (after the Xaero and JourneyMap fixes below; before them it crashed) |
+
+Shader packs: Bliss 2.1.2, BSL 10.1.10, Complementary Reimagined and Unbound r5.10.1, MakeUp UltraFast 9.6b, Miniature 2.19, Photon 1.4,
+PSX-Core 0.1.7, Sildur's Vibrant 2.03 Extreme, Solas 3.10, superDuperVanilla, Vanilla-Remake. Each one renders in all four viewports
+(overworld, the End, the Nether) with no errors, only pack-side warnings (block ID map entries for blocks that don't exist in 26.4,
+unknown mod tags). Turning shaders off and on, and a reload started from a guest's context, also work. A pack switch is ready in
+1-3 s on Vulkan and 2-12 s on OpenGL, which compiles on the render thread. Not available for 26.4.1 Fabric on Modrinth at the time:
+Continuity, MoreCulling, ModernFix, Distant Horizons, EMI, BetterF3, Krypton.
+
+What the gameplay suite caught in Couchcraft (all fixed): the shared post chains crash, the terrain sampler only being rebuilt for one
+player, and the options (render distance) only reaching one player's server connection (see "Vanilla state that is shared between
+players by default" above). With other mods: two Xaero's Minimap crashes and a JourneyMap stall (see "Other mods that assume one
+player"). Everything else it covers already worked: per-player effects and overlays, spectating, HUD elements, pad block
+interactions, three dimensions at once, the dragon fight and credits for one player only, resource reloads, settings changes,
+fullscreen, and four players leaving one by one.
+
+Frame rates, average fps over 3-5 s (the 400 entities and particles numbers vary ±40% between runs):
+
+| Configuration | 1p arena | 4p arena | 4p in 3 dimensions | 4p spread, rd 16 | 4p, 400 entities | + particles | 4p TNT chain |
+|---|---|---|---|---|---|---|---|
+| vanilla, Vulkan | 458 | 142 | 269 | 609 | 75 | 41 | 44 |
+| vanilla, OpenGL | 364 | 135 | 268 | 693 | 56 | 39 | 42 |
+| Sodium, Vulkan | 497 | 127 | 307 | 708 | 66 | 49 | 56 |
+| Sodium, OpenGL | 503 | 126 | 282 | 1022 | 101 | 63 | 68 |
+| Iris + Complementary, Vulkan | 204 | 44 | 120 | 161 | 19 | 16 | 19 |
+| Iris + Complementary, OpenGL | 184 | 45 | 97 | 286 | 29 | 16 | 18 |
+| Prism modpack, Vulkan + Complementary | 147 | 54 | 121 | 170 | 31 | 18 | 21 |
+| Prism modpack + 16 extras, Vulkan + Complementary | 145 | 40 | 84 | 69 | 20 | 9 | 11 |
+| vanilla, Vulkan, high preset | 439 | 127 | 196 | 557 | 65 | 35 | 40 |
+
+Four players cost 3-4.5x one player in the arena: each player renders the world again, and with shaders every pass runs per player.
+With Complementary, four players run at roughly 45 fps in the arena; the 12 packs ran at 77-195 fps on Vulkan and 77-162 fps on
+OpenGL with four players in a lighter view (two in the overworld, one in the End, one in the Nether).
