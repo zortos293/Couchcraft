@@ -1,0 +1,12 @@
+{
+	"required": true,
+	"package": "dev.couchcraft.compat.xaerominimap.mixin",
+	"plugin": "dev.couchcraft.compat.CompatMixinPlugin",
+	"compatibilityLevel": "JAVA_25",
+	"client": [
+		"XaeroMinimapCoreMixin"
+	],
+	"injectors": {
+		"defaultRequire": 1
+	}
+}
