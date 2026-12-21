@@ -12,6 +12,7 @@
 		"LevelExtractorMixin",
 		"MinecraftMixin",
 		"MouseHandlerMixin",
+		"OptionsMixin",
 		"PauseScreenMixin",
 		"PacketProcessorMixin",
 		"PostChainCacheMixin",
