@@ -1,5 +1,6 @@
 package dev.couchcraft.compat;
 
+import dev.couchcraft.compat.dynamiccrosshair.DynamicCrosshairCompat;
 import dev.couchcraft.compat.iris.IrisCompat;
 import dev.couchcraft.context.PlayerContext;
 import java.util.ArrayList;
@@ -19,6 +20,9 @@ public final class Compat {
 	public static void init() {
 		if (FabricLoader.getInstance().isModLoaded("iris")) {
 			IrisCompat.register();
+		}
+		if (FabricLoader.getInstance().isModLoaded("dynamiccrosshair")) {
+			DynamicCrosshairCompat.register();
 		}
 	}
 

@@ -26,6 +26,7 @@ import java.util.Map;
 import java.util.function.Predicate;
 import net.minecraft.client.CameraType;
 import net.minecraft.client.CloudStatus;
+import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.TextureFilteringMethod;
 import net.minecraft.client.gui.screens.WinScreen;
@@ -138,6 +139,39 @@ final class DevGameplay {
 			for (int i = 0; i < 4; i++) {
 				checkViewport("swap-back-P" + (i + 1), i, i);
 			}
+		});
+
+		// Crosshair per player: P1 looks at the floor, everyone else at the sky. Mods that pick the crosshair from what the player
+		// targets (Dynamic Crosshair) must decide for each viewport on its own.
+		at(300L, "P1 looks at the floor, P2-P4 at the sky", () -> {
+			tp(0, 0.5, 0, -15.5, 0.5, -0.5, -13.5);
+			tp(1, 16.5, 0, 0.5, 16.5, 60.0, 1.5);
+			tp(2, -15.5, 0, 0.5, -15.5, 60.0, 1.5);
+			tp(3, 0.5, 0, 16.5, 0.5, 60.0, 17.5);
+		});
+		for (int slot = 0; slot < 4; slot++) {
+			final int s = slot;
+			at(100L, "P" + (slot + 1) + " sees the crosshair aim", () -> holdForTeleport(s));
+		}
+		at(1_000L, "capture crosshairs", () -> {
+			capture("g01d-4p-crosshairs");
+			for (int slot = 0; slot < 4; slot++) {
+				final int s = slot;
+				asGuest(slot, minecraft -> {
+					HitResult.Type hit = minecraft.hitResult == null ? HitResult.Type.MISS : minecraft.hitResult.getType();
+					check("crosshair-aim-P" + (s + 1), (hit == HitResult.Type.BLOCK) == (s == 0), "P" + (s + 1) + " hit " + hit);
+					Boolean shown = dynamicCrosshairShown();
+					if (shown != null) {
+						check("dynamic-crosshair-P" + (s + 1), shown == (s == 0), "P" + (s + 1) + " crosshair shown " + shown);
+					}
+				});
+			}
+		});
+		at(300L, "guests back to their viewpoints", () -> {
+			tp(0, 0.5, 0, -15.5, 0.5, 1.0, 0.5);
+			tp(1, 16.5, 0, 0.5, 0.5, 1.0, 0.5);
+			tp(2, -15.5, 0, 0.5, 0.5, 1.0, 0.5);
+			tp(3, 0.5, 0, 16.5, 0.5, 1.0, 0.5);
 		});
 
 		// Per-player effects: each must stay in its own viewport.
@@ -805,6 +839,20 @@ final class DevGameplay {
 		}
 
 		return true;
+	}
+
+	/** Whether Dynamic Crosshair would draw the live player's crosshair, or null when the mod is not installed. */
+	private static @Nullable Boolean dynamicCrosshairShown() {
+		if (!FabricLoader.getInstance().isModLoaded("dynamiccrosshair")) {
+			return null;
+		}
+
+		try {
+			return (Boolean)Class.forName("mod.crend.dynamiccrosshair.component.CrosshairHandler").getMethod("shouldShowCrosshair").invoke(null);
+		} catch (ReflectiveOperationException e) {
+			LOGGER.warn("[Couchcraft/dev] Dynamic Crosshair state unreadable", e);
+			return null;
+		}
 	}
 
 	private static boolean cameraIs(final Minecraft minecraft, final EntityType<?> type) {
