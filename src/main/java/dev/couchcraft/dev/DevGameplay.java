@@ -13,6 +13,8 @@ import static dev.couchcraft.dev.DevHarness.slot;
 import com.mojang.logging.LogUtils;
 import dev.couchcraft.context.Couch;
 import dev.couchcraft.context.PlayerContext;
+import dev.couchcraft.context.Viewport;
+import dev.couchcraft.gui.CouchScreen;
 import dev.couchcraft.input.Gamepad;
 import dev.couchcraft.input.Gamepads;
 import java.lang.reflect.Field;
@@ -115,6 +117,28 @@ final class DevGameplay {
 		at(2_000L, "capture 4p arena", () -> capture("g01-4p-arena"));
 		at(200L, "perf 4p arena", () -> perfBegin("4p-arena"));
 		at(5_000L, "perf end", DevHarness::perfEnd);
+
+		// Moving screens: only the viewports change hands; everyone keeps their slot, color and inputs.
+		at(300L, "P1 moves to the bottom-right screen", () -> {
+			rememberViewports();
+			Couch.moveToScreen(slot(0), 3);
+		});
+		at(1_500L, "capture P1 and P4 swapped", () -> {
+			checkViewport("swap-P1", 0, 3);
+			checkViewport("swap-P4", 3, 0);
+			checkViewport("swap-P2-stays", 1, 1);
+			checkViewport("swap-P3-stays", 2, 2);
+			capture("g01b-4p-p1-p4-swapped");
+		});
+		at(300L, "P1 opens the Couch Co-op screen", () -> Couch.asPrimary(() -> Minecraft.getInstance().gui.setScreen(new CouchScreen(null))));
+		at(1_500L, "capture the screen selectors", () -> capture("g01c-couch-screen-swapped"));
+		at(300L, "P1 closes it", () -> Couch.asPrimary(() -> Minecraft.getInstance().gui.setScreen(null)));
+		at(300L, "P1 moves back to the top-left", () -> Couch.moveToScreen(slot(0), 0));
+		at(1_500L, "check the layout is back", () -> {
+			for (int i = 0; i < 4; i++) {
+				checkViewport("swap-back-P" + (i + 1), i, i);
+			}
+		});
 
 		// Per-player effects: each must stay in its own viewport.
 		at(500L, "effects: P2 night vision, P3 blindness, P4 darkness + pumpkin", () -> {
@@ -482,6 +506,27 @@ final class DevGameplay {
 			check("players-after-leave", Couch.contexts().size() == 2, Couch.contexts().size() + " players (expected 2)");
 			capture("g25-2p-after-leave");
 		});
+		at(300L, "P2 moves to the top screen", () -> {
+			rememberViewports();
+			Couch.moveToScreen(slot(1), 0);
+		});
+		at(1_500L, "capture P2 on top", () -> {
+			checkViewport("swap-2p-P1", 0, 1);
+			checkViewport("swap-2p-P2", 1, 0);
+			capture("g25b-2p-p2-on-top");
+		});
+		// A player joining after a move takes the next free screen; the moved players keep theirs.
+		at(300L, "P3 joins after the move", () -> Couch.addGuestWithFreeProfile(Minecraft.getInstance(), null));
+		at(500L, "wait for P3", () -> holdUntil("P3 in the world", 60_000L, () -> Couch.contexts().size() == 3 && slot(2).player() != null));
+		at(1_500L, "capture three players after the move", () -> {
+			List<PlayerContext> order = Couch.byScreen();
+			boolean ok = order.size() == 3 && order.get(0).slot == 1 && order.get(1).slot == 0 && order.get(2).slot == 2;
+			check("swap-join-order", ok, "screens " + order.stream().map(context -> "P" + (context.slot + 1)).toList() + " (expected [P2, P1, P3])");
+			Viewport p3 = slot(2).viewport();
+			check("swap-join-viewport", p3.x() > 0 && p3.y() > 0, "P3 at " + p3 + " (expected bottom right)");
+			capture("g25c-3p-joined-after-move");
+		});
+		at(500L, "P3 leaves again", () -> Couch.requestRemove(slot(2)));
 		at(500L, "P2 leaves", () -> Couch.requestRemove(slot(1)));
 		at(3_000L, "capture 1p at the end", () -> {
 			check("players-at-end", Couch.contexts().size() == 1, Couch.contexts().size() + " players (expected 1)");
@@ -729,6 +774,23 @@ final class DevGameplay {
 			Vec3 wanted = TP_LOOK[slot].subtract(player.getEyePosition()).normalize();
 			return player.getViewVector(1.0F).dot(wanted) > 0.999;
 		});
+	}
+
+	private static final List<Viewport> VIEWPORTS = new ArrayList<>();
+
+	/** Notes each slot's viewport before a screen move. */
+	private static void rememberViewports() {
+		VIEWPORTS.clear();
+		for (PlayerContext context : Couch.contexts()) {
+			VIEWPORTS.add(context.viewport());
+		}
+	}
+
+	/** Slot {@code slot} must now have the viewport that slot {@code from} had when {@link #rememberViewports} ran. */
+	private static void checkViewport(final String name, final int slot, final int from) {
+		Viewport now = slot(slot).viewport();
+		Viewport expected = VIEWPORTS.get(from);
+		check(name, now.equals(expected), "P" + (slot + 1) + " at " + now + " (expected P" + (from + 1) + "'s " + expected + ")");
 	}
 
 	static boolean allInWorld() {

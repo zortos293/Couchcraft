@@ -71,6 +71,8 @@ public final class PlayerContext {
 
 	Viewport viewport = new Viewport(0, 0, 1, 1);
 	VirtualWindow.@Nullable Frame frame;
+	/** Where this player sits in the layout: viewports go out in this order, ties broken by slot. Starts at the slot; see {@link Couch#moveToScreen}. */
+	int screenOrder;
 
 	public @Nullable Gamepad pad;
 	public final PadController controller;
@@ -92,6 +94,7 @@ public final class PlayerContext {
 		final MouseHandler mouseHandler
 	) {
 		this.slot = slot;
+		this.screenOrder = slot;
 		this.primary = slot == 0;
 		this.name = name;
 		this.profileId = profileId;
