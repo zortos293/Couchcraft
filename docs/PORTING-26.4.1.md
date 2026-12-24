@@ -6,8 +6,8 @@ signature against the decompiled 26.4.1 sources (`./gradlew genSources`).
 ## Status (2026-12-24): 0.3.0-alpha, port done
 
 All five phases are done, plus a test round (gameplay and shader-pack suites over a configuration matrix) with its fixes and one
-new feature (choosing each player's screen). Everything is on `port/26.4.1`; the commits up to 70032c1 are pushed to the fork,
-the screen feature and Phase 5 are local until pushed. The user tested two real controllers in Prism (2026-12-24): it worked.
+new feature (choosing each player's screen). Everything is on `port/26.4.1` and pushed to the fork. The user tested two real
+controllers in Prism (2026-12-24): it worked.
 
 | Commit | What |
 |---|---|
@@ -24,7 +24,8 @@ the screen feature and Phase 5 are local until pushed. The user tested two real 
 | 86b9935 | Dev harness: holds up at low frame rates, view-distance check |
 | 3b3cdd5 | JourneyMap: maps and shows player 1 only (was under 1 fps with players in 3 dimensions) |
 | 35cb168 | Choose which screen each player gets (Couch Co-op screen, "Screen" per player) |
-| (Phase 5) | README for 26.4.1 and the fork, `fabric.mod.json`, `version=0.3.0-alpha` |
+| 3eedbe0 | Phase 5: README for 26.4.1 and the fork, `fabric.mod.json`, `version=0.3.0-alpha` |
+| 853fa6f | Dynamic Crosshair: each player's crosshair follows their own target (was shared) |
 
 Verified by the scripted session and the two suites in 18 configurations: vanilla, Sodium and Iris on Vulkan and OpenGL, 12 shader
 packs, high and low presets, the Prism instance's 25 mods and 16 more. Every check passes (three configurations last ran before the
@@ -35,8 +36,8 @@ installed.
 
 ### Next steps
 
-1. Push `port/26.4.1` when the user asks, and publish a 0.3.0-alpha release on the fork if wanted (the README's download
-   links point at the fork's releases, which are empty so far).
+1. Publish a 0.3.0-alpha release on the fork if wanted (the README's download links point at the fork's releases, which are
+   empty so far). The fork is meant to become a PR upstream later.
 2. Not tested with real hardware yet: three or four real pads at once, and the new screen selector driven from a pad.
 3. Open questions below.
 
@@ -44,7 +45,7 @@ installed.
 
 - Couchcraft runs the client tick, extract and render once per player. A mod that keeps "the" player's state on its own, or does
   once-per-frame work in those hooks, can break; the ones found so far have compat code (below).
-- Xaero's Minimap: one minimap per player. JourneyMap: maps, and shows its minimap, for player 1 only.
+- Xaero's Minimap: one minimap per player. JourneyMap: maps, and shows its minimap, for player 1 only. Dynamic Crosshair: per player.
 - Sound Physics Remastered's reverb and occlusion are paused while the screen is split (sounds play like vanilla); full effect solo.
 - Frame rate: four players cost 3-4.5x one player in a busy scene. On an RX 9060 XT at 1600x900: vanilla ~140 fps with four players,
   Complementary ~45 fps.
@@ -373,6 +374,13 @@ All three are All Rights Reserved: only their class and method signatures were r
   0.6 to 84 fps. Open: its map tasks run on its own executor, and the bytecode shows them reading `Minecraft.level`
   (`BaseMapTask#performTask`, null checks) and `Minecraft.player` (`MapPlayerTask#isTaskObsolete`) there, which can be a guest at
   that instant. Not seen to put a guest's chunks into the host's map, but not ruled out either.
+- **Dynamic Crosshair shares one crosshair.** (9.16, LGPL-3.0.) `CrosshairHandler#tick`, on END_CLIENT_TICK, decides whether to
+  show the crosshair and which one, and keeps that in statics (`shouldShowCrosshair`, `activeCrosshair`, `forceShowCrosshair`,
+  `crosshairVisibleFor`, `state`) that its `Hud#extractCrosshair` Mixin reads. `checkShowCrosshair` also drops its cached `State`
+  and hides the crosshair whenever that state belongs to another player than `Minecraft.player`. Ticked once per player, every
+  viewport drew the last ticked player's result. Fix: `compat/dynamiccrosshair` (a `ContextCompat`, no Mixin) swaps a per-player
+  copy of those statics through VarHandles; `defaultCrosshair` (the configured style) stays shared. Checked by the gameplay suite's
+  `dynamic-crosshair-P*` checks and capture `g01d-4p-crosshairs`.
 - The other extra mods went through both suites with no compat code, no errors and no failed checks (not inspected feature by
   feature): Jade, AppleSkin, Dynamic FPS, LambDynamicLights, JEI, EMF + ETF, 3D Skin Layers, Mouse Tweaks, Sodium Extra, Reese's
   Sodium Options, C2ME, FerriteCore. AppleSkin's JEI integration Mixin fails to apply

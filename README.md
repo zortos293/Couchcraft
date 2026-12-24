@@ -156,6 +156,7 @@ Profiles live in `config/couchcraft-profiles.json`. The host plays as their own 
   Sildur's Vibrant, MakeUp UltraFast, Miniature, PSX-Core, superDuperVanilla and Vanilla-Remake.
 - **Xaero's Minimap.** Every player gets their own minimap.
 - **JourneyMap.** Maps for player 1 and shows its minimap in player 1's view only.
+- **Dynamic Crosshair.** Each player's crosshair follows what that player is looking at.
 - **Sound Physics Remastered.** Its reverb and occlusion pause while the screen is split, and come back when you
   play alone.
 
