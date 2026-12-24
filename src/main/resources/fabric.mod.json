@@ -3,15 +3,18 @@
 	"id": "couchcraft",
 	"version": "${version}",
 	"name": "Couchcraft",
-	"description": "True single-client split screen. Up to four players on one Minecraft window, one process, one world — controllers first, like the old days.",
+	"description": "True single-client split screen. Up to four players on one Minecraft window, one process, one world — controllers first, like the old days. Works on Vulkan and OpenGL, with Sodium and Iris shaders.",
 	"authors": [
 		"Zortos"
+	],
+	"contributors": [
+		"Alomare"
 	],
 	"license": "MIT",
 	"icon": "assets/couchcraft/icon.png",
 	"contact": {
-		"sources": "https://github.com/zortos293/Couchcraft",
-		"issues": "https://github.com/zortos293/Couchcraft/issues"
+		"sources": "https://github.com/Alomare/Couchcraft",
+		"issues": "https://github.com/Alomare/Couchcraft/issues"
 	},
 	"environment": "client",
 	"entrypoints": {

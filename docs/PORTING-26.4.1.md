@@ -3,10 +3,11 @@
 Research notes gathered 2026-12-20, before any code changed. Treat third-party summaries as leads, and confirm every
 signature against the decompiled 26.4.1 sources (`./gradlew genSources`).
 
-## Status (2026-12-20): waiting for the controller test
+## Status (2026-12-24): 0.3.0-alpha, port done
 
-Phases 0-4 of the port are done, then a test round (gameplay and shader-pack suites over a configuration matrix) with its fixes.
-All committed on `port/26.4.1` and pushed to the fork. Phase 5 hasn't started.
+All five phases are done, plus a test round (gameplay and shader-pack suites over a configuration matrix) with its fixes and one
+new feature (choosing each player's screen). Everything is on `port/26.4.1`; the commits up to 70032c1 are pushed to the fork,
+the screen feature and Phase 5 are local until pushed. The user tested two real controllers in Prism (2026-12-24): it worked.
 
 | Commit | What |
 |---|---|
@@ -22,31 +23,22 @@ All committed on `port/26.4.1` and pushed to the fork. Phase 5 hasn't started.
 | 3e1e153 | Xaero's Minimap: two crashes fixed, one minimap per player |
 | 86b9935 | Dev harness: holds up at low frame rates, view-distance check |
 | 3b3cdd5 | JourneyMap: maps and shows player 1 only (was under 1 fps with players in 3 dimensions) |
+| 35cb168 | Choose which screen each player gets (Couch Co-op screen, "Screen" per player) |
+| (Phase 5) | README for 26.4.1 and the fork, `fabric.mod.json`, `version=0.3.0-alpha` |
 
 Verified by the scripted session and the two suites in 18 configurations: vanilla, Sodium and Iris on Vulkan and OpenGL, 12 shader
 packs, high and low presets, the Prism instance's 25 mods and 16 more. Every check passes (three configurations last ran before the
 view-distance check existed); see "Test matrix" at the end for the list, the bugs each part caught and the frame rates.
 
-The Prism instance "26.4.1 A" has the current jar (still named `couchcraft-0.2.0.jar`). No mod is disabled; Controlify was never
+The Prism instance "26.4.1 A" has the current jar (`couchcraft-0.3.0-alpha.jar`). No mod is disabled; Controlify was never
 installed.
 
 ### Next steps
 
-1. **The user tests with real controllers** in "Novo mundo" (Prism, Vulkan, Complementary on):
-   1. START on a pad splits the screen and opens the profile picker; A spawns. Every viewport is fully shaded, nothing stretched or flickering.
-   2. Sticks move and look; RB/LB change hotbar slot; Y opens the inventory with a pad cursor; B closes it.
-   3. Sound: footsteps and block sounds from every player, not only music (never heard by a person since the fix).
-   4. Extra pads: START on each gives the 3- and 4-player layouts.
-   5. Optional: one player takes a Nether portal; only their view changes dimension.
-   6. Holding BACK+START on a guest's pad removes that viewport.
-
-   Problems: get `%APPDATA%/PrismLauncher/instances/26.4.1 A/minecraft/logs/latest.log`.
-2. **Phase 5**:
-   - README: 26.4.1, Sodium/Iris/Vulkan support, the known limits below, performance notes.
-   - `fabric.mod.json` description.
-   - `version=0.3.0-alpha` in `gradle.properties`.
-   - `./gradlew.bat build deployToPrism` (it replaces the old couchcraft jar).
-   - Final commit. Push only if asked.
+1. Push `port/26.4.1` when the user asks, and publish a 0.3.0-alpha release on the fork if wanted (the README's download
+   links point at the fork's releases, which are empty so far).
+2. Not tested with real hardware yet: three or four real pads at once, and the new screen selector driven from a pad.
+3. Open questions below.
 
 ### Known limits and costs, for the README
 
