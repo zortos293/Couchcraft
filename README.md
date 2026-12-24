@@ -7,7 +7,7 @@
 <p align="center"><strong>Real split-screen co-op for Minecraft Java. One game, one window, up to four players.</strong></p>
 
 <p align="center">
-  <a href="https://github.com/Alomare/Couchcraft/releases/latest">
+  <a href="https://github.com/zortos293/Couchcraft/releases/latest">
     <img src="https://img.shields.io/badge/Download-Mod_jar-FFC400?style=for-the-badge&logo=github&logoColor=white&labelColor=111111" alt="Download the mod" />
   </a>
   <img src="https://img.shields.io/badge/Minecraft-26.4.1-16A05A?style=for-the-badge&labelColor=111111" alt="Minecraft 26.4.1" />
@@ -16,8 +16,8 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/Alomare/Couchcraft/releases"><img src="https://img.shields.io/github/downloads/Alomare/Couchcraft/total?style=for-the-badge&label=Downloads&color=FFC400&labelColor=111111" alt="Total downloads" /></a>
-  <a href="https://github.com/Alomare/Couchcraft/stargazers"><img src="https://img.shields.io/github/stars/Alomare/Couchcraft?style=for-the-badge&label=Stars&color=2F5BFF&labelColor=111111" alt="GitHub stars" /></a>
+  <a href="https://github.com/zortos293/Couchcraft/releases"><img src="https://img.shields.io/github/downloads/zortos293/Couchcraft/total?style=for-the-badge&label=Downloads&color=FFC400&labelColor=111111" alt="Total downloads" /></a>
+  <a href="https://github.com/zortos293/Couchcraft/stargazers"><img src="https://img.shields.io/github/stars/zortos293/Couchcraft?style=for-the-badge&label=Stars&color=2F5BFF&labelColor=111111" alt="GitHub stars" /></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-E5372B?style=for-the-badge&labelColor=111111" alt="MIT license" /></a>
 </p>
 
@@ -42,11 +42,6 @@ something goes wrong. So I built split screen into the game itself. Couchcraft r
 Minecraft client**: one process, one window, one world. Plug in a controller, press START, and the screen splits,
 like the console editions used to.
 
-> [!TIP]
-> This is a fork of [zortos293/Couchcraft](https://github.com/zortos293/Couchcraft) that ports it to Minecraft 26.4.1
-> and makes it work on the Vulkan renderer, with Sodium and with Iris shaders. It also adds a choice of which screen
-> each player gets.
-
 > [!NOTE]
 > There is no second launcher, no second client and no second window. Each extra player is a real player on your
 > world's built-in server, with their own camera, HUD, menus, inventory and progress, all inside the same game.
@@ -63,7 +58,7 @@ like the console editions used to.
 ## Get Couchcraft
 
 1. Install [Fabric Loader](https://fabricmc.net/use/) for Minecraft 26.4.1.
-2. Download `couchcraft-<version>.jar` from [Releases](https://github.com/Alomare/Couchcraft/releases/latest).
+2. Download `couchcraft-<version>.jar` from [Releases](https://github.com/zortos293/Couchcraft/releases/latest).
 3. Put it in your `.minecraft/mods` folder and start the game with the Fabric profile.
 
 Any controller that SDL3 recognises works: Xbox, DualSense / DualShock, Switch Pro, 8BitDo and most others.
@@ -232,7 +227,7 @@ moment that player is being ticked, drawn or sent a packet.
 You need JDK 25.
 
 ```sh
-git clone https://github.com/Alomare/Couchcraft.git
+git clone https://github.com/zortos293/Couchcraft.git
 cd Couchcraft
 ./gradlew build
 ```

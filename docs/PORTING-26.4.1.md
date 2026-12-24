@@ -36,8 +36,8 @@ installed.
 
 ### Next steps
 
-1. Publish a 0.3.0-alpha release on the fork if wanted (the README's download links point at the fork's releases, which are
-   empty so far). The fork is meant to become a PR upstream later.
+1. Upstream PR zortos293/Couchcraft#8 is open from `port/26.4.1`. The README and `fabric.mod.json` links point back at
+   upstream (the fork note is gone); the contributors entry stays. A release is upstream's call once merged.
 2. Not tested with real hardware yet: three or four real pads at once, and the new screen selector driven from a pad.
 3. Open questions below.
 

@@ -13,8 +13,8 @@
 	"license": "MIT",
 	"icon": "assets/couchcraft/icon.png",
 	"contact": {
-		"sources": "https://github.com/Alomare/Couchcraft",
-		"issues": "https://github.com/Alomare/Couchcraft/issues"
+		"sources": "https://github.com/zortos293/Couchcraft",
+		"issues": "https://github.com/zortos293/Couchcraft/issues"
 	},
 	"environment": "client",
 	"entrypoints": {
