@@ -17,16 +17,26 @@ final class DevIris {
 		return Iris.getIrisConfig().getShaderPackName().orElse("");
 	}
 
-	static void select(final String pack) {
+	static boolean shadersEnabled() {
+		return Iris.getIrisConfig().areShadersEnabled();
+	}
+
+	/** Saves first because {@code Iris.reload} reads the settings back from the file. */
+	static void select(final String pack, final boolean enabled) {
 		try {
-			IrisConfig config = Iris.getIrisConfig();
-			config.setShaderPackName(pack);
-			config.setShadersEnabled(true);
-			config.save();
+			saveSettings(pack, enabled);
 			Iris.reload();
 		} catch (IOException e) {
 			throw new UncheckedIOException(e);
 		}
+	}
+
+	/** Only the settings file, without loading anything. An empty name means no pack. */
+	static void saveSettings(final String pack, final boolean enabled) throws IOException {
+		IrisConfig config = Iris.getIrisConfig();
+		config.setShaderPackName(pack);
+		config.setShadersEnabled(enabled);
+		config.save();
 	}
 
 	static void setEnabled(final boolean enabled) {
@@ -45,15 +55,18 @@ final class DevIris {
 		}
 	}
 
-	/** Whether this pack (or with null, any pack) is loaded and running without a stored error. */
-	static boolean isActive(final @Nullable String pack) {
-		boolean loaded = Iris.getCurrentPack().isPresent() && Iris.getStoredError().isEmpty();
-		return pack == null ? loaded : loaded && pack.equals(Iris.getCurrentPackName());
-	}
-
-	static String status() {
+	/**
+	 * Checks that this pack is loaded and running without a stored error, or with null that no pack is. Reads the error once:
+	 * {@code Iris.getStoredError} clears it.
+	 */
+	static void checkActive(final String name, final @Nullable String pack) {
 		Optional<Exception> error = Iris.getStoredError();
-		return "selected=" + selectedPack() + " enabled=" + Iris.getIrisConfig().areShadersEnabled() + " current=" + Iris.getCurrentPackName()
-			+ " loaded=" + Iris.getCurrentPack().isPresent() + error.map(e -> " error=" + e).orElse("");
+		boolean loaded = Iris.getCurrentPack().isPresent();
+		boolean ok = pack == null ? !loaded : loaded && error.isEmpty() && pack.equals(Iris.getCurrentPackName());
+		DevHarness.check(
+			name, ok,
+			"selected=" + selectedPack() + " enabled=" + shadersEnabled() + " current=" + Iris.getCurrentPackName() + " loaded=" + loaded
+				+ error.map(e -> " error=" + e).orElse("")
+		);
 	}
 }

@@ -42,7 +42,10 @@ public final class DevHarness {
 	static final String SUITE = System.getProperty("couchcraft.devSuite", "session");
 	/** The gameplay and shaders suites use a fixed seed, so captures from different runs show the same terrain. */
 	private static final long FIXED_SEED = 26041L;
+	/** Written into the worlds the harness creates. The arena suites only build in a world that has it; see {@link #openOrCreate}. */
+	private static final String WORLD_MARKER = "couchcraft-dev-world.txt";
 	private static boolean worldRequested;
+	private static boolean worldCreated;
 	private static long inWorldSince = -1L;
 	private static int step;
 	private static @Nullable String pendingCapture;
@@ -374,6 +377,10 @@ public final class DevHarness {
 
 		if (inWorldSince < 0L) {
 			if (minecraft.gui.screen() == null) {
+				if (worldCreated) {
+					markWorld(minecraft, WORLD);
+				}
+
 				inWorldSince = Util.getMillis();
 				LOGGER.info("[Couchcraft/dev] Host in world, starting script");
 			}
@@ -383,12 +390,18 @@ public final class DevHarness {
 
 		if (holdCondition != null) {
 			long held = Util.getMillis() - holdSince;
-			boolean met = holdCondition.getAsBoolean();
-			if (!met && held < holdTimeoutMillis) {
-				return;
+			try {
+				boolean met = holdCondition.getAsBoolean();
+				if (!met && held < holdTimeoutMillis) {
+					return;
+				}
+
+				LOGGER.info("[Couchcraft/dev] {} after {} ms: {}", met ? "Ready" : "CHECK FAIL timed out waiting for", held, holdLabel);
+			} catch (RuntimeException e) {
+				// The player it waits on may have left. That fails this wait; the script goes on.
+				LOGGER.error("[Couchcraft/dev] CHECK FAIL waiting for '{}' threw after {} ms", holdLabel, held, e);
 			}
 
-			LOGGER.info("[Couchcraft/dev] {} after {} ms: {}", met ? "Ready" : "CHECK FAIL timed out waiting for", held, holdLabel);
 			holdCondition = null;
 			// Later steps keep their spacing relative to the end of the wait, even if the script was already behind when it began
 			// (stalls while a shader pipeline compiles, for example).
@@ -475,18 +488,42 @@ public final class DevHarness {
 		perfLabel = null;
 	}
 
+	/**
+	 * The gameplay and shaders suites clear and rebuild a large area around the host and change world rules, so they refuse an
+	 * existing world the harness did not create: {@code -PcouchDev} may name a world someone plays in.
+	 */
 	private static void openOrCreate(final Minecraft minecraft, final String name) {
 		if (minecraft.getLevelSource().levelExists(name)) {
+			if (SCRIPT && !SUITE.equals("session") && !Files.exists(minecraft.getLevelSource().getLevelPath(name).resolve(WORLD_MARKER))) {
+				LOGGER.error(
+					"[Couchcraft/dev] CHECK FAIL world '{}' was not created by the dev harness, and the {} suite would build over it. Use a new world name.",
+					name, SUITE
+				);
+				minecraft.stop();
+				return;
+			}
+
 			LOGGER.info("[Couchcraft/dev] Opening test world '{}'", name);
 			minecraft.createWorldOpenFlows().openWorld(name, () -> minecraft.gui.setScreen(new TitleScreen()));
 		} else {
 			LOGGER.info("[Couchcraft/dev] Creating test world '{}'", name);
+			worldCreated = true;
 			LevelSettings settings = new LevelSettings(
 				name, GameType.CREATIVE, new LevelSettings.DifficultySettings(Difficulty.PEACEFUL, false, false), true, WorldDataConfiguration.DEFAULT
 			);
 			WorldOptions options = SUITE.equals("session") ? WorldOptions.defaultWithRandomSeed() : new WorldOptions(FIXED_SEED, true, false);
 			minecraft.createWorldOpenFlows()
 				.createFreshLevel(name, settings, options, WorldPresets::createNormalWorldDimensions, new TitleScreen());
+		}
+	}
+
+	private static void markWorld(final Minecraft minecraft, final String name) {
+		try {
+			Files.writeString(
+				minecraft.getLevelSource().getLevelPath(name).resolve(WORLD_MARKER), "Test world made by Couchcraft's dev harness. Its suites may overwrite it.\n"
+			);
+		} catch (IOException e) {
+			LOGGER.warn("[Couchcraft/dev] Could not mark '{}' as a test world; the arena suites will not reopen it", name, e);
 		}
 	}
 

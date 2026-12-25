@@ -1,3 +1,6 @@
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
+
 plugins {
 	id 'net.fabricmc.fabric-loom' version "${loom_version}"
 }
@@ -96,10 +99,23 @@ java {
 // ./gradlew deployToPrism  -> builds and copies the jar into the Prism instance's mods folder, replacing older Couchcraft jars.
 // Override the folder with -PprismModsDir="C:/path/to/instance/minecraft/mods".
 def prismModsDir = file(project.findProperty("prismModsDir") ?: "${System.getenv('APPDATA')}/PrismLauncher/instances/26.4.1 A/minecraft/mods")
-tasks.register("deployToPrism", Copy) {
-	from(tasks.named("jar"))
-	into prismModsDir
-	doFirst {
-		prismModsDir.listFiles()?.findAll { it.name.startsWith("couchcraft-") && it.name.endsWith(".jar") }?.each { it.delete() }
+// The new jar is complete in the folder before an old one goes, so a failed copy leaves the installed jar working.
+tasks.register("deployToPrism") {
+	def newJar = tasks.named("jar").flatMap { it.archiveFile }
+	inputs.file(newJar)
+	doLast {
+		def source = newJar.get().asFile
+		def target = new File(prismModsDir, source.name)
+		def partial = new File(prismModsDir, "${source.name}.part")
+		prismModsDir.mkdirs()
+		try {
+			Files.copy(source.toPath(), partial.toPath(), StandardCopyOption.REPLACE_EXISTING)
+			Files.move(partial.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING)
+		} finally {
+			Files.deleteIfExists(partial.toPath())
+		}
+		prismModsDir.listFiles().findAll { it.name.startsWith("couchcraft-") && it.name.endsWith(".jar") && it.name != target.name }.each {
+			Files.delete(it.toPath())
+		}
 	}
 }
