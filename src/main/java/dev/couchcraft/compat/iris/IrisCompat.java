@@ -7,6 +7,7 @@ import dev.couchcraft.compat.iris.mixin.IrisAccessor;
 import dev.couchcraft.context.PlayerContext;
 import java.util.IdentityHashMap;
 import java.util.Map;
+import java.util.function.Supplier;
 import net.irisshaders.iris.Iris;
 import net.irisshaders.iris.pipeline.PipelineManager;
 import net.irisshaders.iris.shaderpack.DimensionId;
@@ -27,7 +28,7 @@ import org.slf4j.Logger;
 public final class IrisCompat implements ContextCompat {
 	private static final Logger LOGGER = LogUtils.getLogger();
 	private static final Map<PlayerContext, State> STATES = new IdentityHashMap<>();
-	private static boolean buildingManager;
+	private static boolean keepingLiveSettings;
 
 	private IrisCompat() {
 	}
@@ -51,19 +52,22 @@ public final class IrisCompat implements ContextCompat {
 	@Override
 	public void create(final PlayerContext context) {
 		// Same starting point Iris gives the host when loading completes; the pipeline itself is built on the guest's first frame.
-		PipelineManager manager;
-		buildingManager = true;
-		try {
-			manager = new PipelineManager(IrisAccessor::couchcraft$createPipeline);
-		} finally {
-			buildingManager = false;
-		}
+		PipelineManager manager = keepLiveSettings(() -> new PipelineManager(IrisAccessor::couchcraft$createPipeline));
 		STATES.put(context, new State(manager, DimensionId.OVERWORLD));
 	}
 
 	/** See {@link dev.couchcraft.compat.iris.mixin.VanillaRenderingPipelineMixin}. */
-	public static boolean isBuildingManager() {
-		return buildingManager;
+	public static <T> T keepLiveSettings(final Supplier<T> build) {
+		keepingLiveSettings = true;
+		try {
+			return build.get();
+		} finally {
+			keepingLiveSettings = false;
+		}
+	}
+
+	public static boolean isKeepingLiveSettings() {
+		return keepingLiveSettings;
 	}
 
 	@Override

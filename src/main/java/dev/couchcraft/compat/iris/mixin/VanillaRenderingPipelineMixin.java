@@ -12,7 +12,8 @@ import org.spongepowered.asm.mixin.injection.At;
  * from the pipeline's constructor, and every {@code PipelineManager} starts out holding a fresh vanilla pipeline. Building a guest's
  * manager therefore reset the live shader pipeline's settings to vanilla: the guest's Sodium renderer was then built for the
  * vanilla vertex format, and the pack's terrain shaders, patched against it, failed to compile. While {@link IrisCompat} builds a
- * manager, those vanilla settings go to a throwaway instead. Every player runs the same pack, so the live settings stay right.
+ * manager, those vanilla settings go to a throwaway instead. So do those of the vanilla pipeline a player falls back to when the pack
+ * fails to build for their dimension (see {@link IrisMixin}). Every player runs the same pack, so the live settings stay right.
  */
 @Mixin(VanillaRenderingPipeline.class)
 public abstract class VanillaRenderingPipelineMixin {
@@ -24,6 +25,6 @@ public abstract class VanillaRenderingPipelineMixin {
 		)
 	)
 	private WorldRenderingSettings couchcraft$keepLiveSettings(final WorldRenderingSettings original) {
-		return IrisCompat.isBuildingManager() ? new WorldRenderingSettings() : original;
+		return IrisCompat.isKeepingLiveSettings() ? new WorldRenderingSettings() : original;
 	}
 }
