@@ -26,6 +26,8 @@ controllers in Prism (2026-12-24): it worked.
 | 35cb168 | Choose which screen each player gets (Couch Co-op screen, "Screen" per player) |
 | 3eedbe0 | Phase 5: README for 26.4.1 and the fork, `fabric.mod.json`, `version=0.3.0-alpha` |
 | 853fa6f | Dynamic Crosshair: each player's crosshair follows their own target (was shared) |
+| b66cb04 | Iris: a pack that fails to build for one player's dimension no longer crashes everyone |
+| e054e1c | Dev harness and `deployToPrism`: PR review fixes (arena suites only build in worlds the harness created) |
 
 Verified by the scripted session and the two suites in 18 configurations: vanilla, Sodium and Iris on Vulkan and OpenGL, 12 shader
 packs, high and low presets, the Prism instance's 25 mods and 16 more. Every check passes (three configurations last ran before the
@@ -55,6 +57,8 @@ installed.
   (render targets, shadow map, programs), so GPU memory grows with players.
 - Iris's `WorldRenderingSettings` is global: a pack whose per-dimension programs use different AO settings meshes everyone with the most
   recently built pipeline's values.
+- A pack that fails to build for one dimension: the player there sees garbled terrain (their vanilla fallback reads chunks meshed in the
+  pack's vertex format, which Iris keeps globally); everyone else is fine. A fix needs that format per player.
 - Tested with Sodium 0.9.4, Iris 1.12.5, Complementary r5.10.1 and 11 other packs, Xaero's Minimap 26.6.4, JourneyMap 6.0.12. The
   compat Mixin configs (Iris, Sound Physics, XaeroLib, Xaero's Minimap, JourneyMap) are `required`, so an incompatible future version
   fails at launch with a Mixin error instead of rendering wrong.
