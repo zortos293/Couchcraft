@@ -413,6 +413,8 @@ public final class DevHarness {
 		if (step < STEPS.size() && elapsed >= STEPS.get(step).atMillis()) {
 			Step current = STEPS.get(step++);
 			LOGGER.info("[Couchcraft/dev] t={}s {}", elapsed / 1000, current.label());
+			// A late step pushes the rest back, so a check still gets its full delay after the action before it.
+			inWorldSince = Util.getMillis() - current.atMillis();
 			try {
 				current.action().run();
 			} catch (RuntimeException e) {
