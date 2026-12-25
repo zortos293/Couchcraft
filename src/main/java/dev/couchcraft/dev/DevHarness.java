@@ -13,6 +13,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.BooleanSupplier;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.Screenshot;
 import net.minecraft.client.gui.screens.TitleScreen;
@@ -37,7 +38,14 @@ public final class DevHarness {
 	private static final Logger LOGGER = LogUtils.getLogger();
 	private static final @Nullable String WORLD = System.getProperty("couchcraft.devWorld");
 	private static final boolean SCRIPT = Boolean.getBoolean("couchcraft.devScript");
+	/** {@code session} (joining, input, layouts, leaving), {@code gameplay} or {@code shaders}; see {@link DevGameplay}, {@link DevShaders}. */
+	static final String SUITE = System.getProperty("couchcraft.devSuite", "session");
+	/** The gameplay and shaders suites use a fixed seed, so captures from different runs show the same terrain. */
+	private static final long FIXED_SEED = 26041L;
+	/** Written into the worlds the harness creates. The arena suites only build in a world that has it; see {@link #openOrCreate}. */
+	private static final String WORLD_MARKER = "couchcraft-dev-world.txt";
 	private static boolean worldRequested;
+	private static boolean worldCreated;
 	private static long inWorldSince = -1L;
 	private static int step;
 	private static @Nullable String pendingCapture;
@@ -45,12 +53,21 @@ public final class DevHarness {
 	private DevHarness() {
 	}
 
-	private record Step(long atMillis, String label, Runnable action) {
+	record Step(long atMillis, String label, Runnable action) {
 	}
 
 	private static final List<Step> STEPS = new ArrayList<>();
+	private static @Nullable BooleanSupplier holdCondition;
+	private static String holdLabel = "";
+	private static long holdSince;
+	private static long holdTimeoutMillis;
+	private static long lastFrameNanos;
+	private static int smoothFrames;
+	private static @Nullable String perfLabel;
+	private static final long[] PERF_FRAMES = new long[60_000];
+	private static int perfCount;
 
-	private static final DevPad PAD = new DevPad("Virtual Pad A");
+	static final DevPad PAD = new DevPad("Virtual Pad A");
 	private static final DevPad PAD_P1 = new DevPad("Virtual Pad B");
 	private static final DevPad PAD_P1_SWITCH = new DevPad("Virtual Pad C");
 	private static double markX;
@@ -62,6 +79,14 @@ public final class DevHarness {
 	private static java.util.UUID savedId = new java.util.UUID(0L, 0L);
 
 	static {
+		switch (SUITE) {
+			case "gameplay" -> DevGameplay.addSteps(STEPS);
+			case "shaders" -> DevShaders.addSteps(STEPS);
+			default -> addSessionSteps();
+		}
+	}
+
+	private static void addSessionSteps() {
 		STEPS.add(new Step(1_000L, "attach virtual pad", PAD::attach));
 		STEPS.add(new Step(5_000L, "pad presses START", () -> PAD.button(Gamepad.START, true)));
 		STEPS.add(new Step(5_300L, "pad releases START", () -> PAD.button(Gamepad.START, false)));
@@ -271,7 +296,7 @@ public final class DevHarness {
 		}));
 	}
 
-	private static void serverCommand(final String command) {
+	static void serverCommand(final String command) {
 		var server = Minecraft.getInstance().getSingleplayerServer();
 		if (server != null) {
 			server.execute(() -> server.getCommands().performPrefixedCommand(server.createCommandSourceStack(), command));
@@ -286,7 +311,7 @@ public final class DevHarness {
 		});
 	}
 
-	private static PlayerContext slot(final int slot) {
+	static PlayerContext slot(final int slot) {
 		for (PlayerContext context : Couch.contexts()) {
 			if (context.slot == slot) {
 				return context;
@@ -311,11 +336,11 @@ public final class DevHarness {
 	}
 
 	@FunctionalInterface
-	private interface GuestAction {
+	interface GuestAction {
 		void run(Minecraft minecraft);
 	}
 
-	private static void asGuest(final int slot, final GuestAction action) {
+	static void asGuest(final int slot, final GuestAction action) {
 		for (PlayerContext context : Couch.contexts()) {
 			if (context.slot == slot) {
 				try (Couch.Scope ignored = Couch.enter(context)) {
@@ -338,12 +363,24 @@ public final class DevHarness {
 			return;
 		}
 
+		long now = System.nanoTime();
+		long frameNanos = lastFrameNanos == 0L ? 0L : now - lastFrameNanos;
+		lastFrameNanos = now;
+		smoothFrames = frameNanos < 100_000_000L ? smoothFrames + 1 : 0;
+		if (perfLabel != null && perfCount < PERF_FRAMES.length) {
+			PERF_FRAMES[perfCount++] = frameNanos;
+		}
+
 		if (!SCRIPT || minecraft.player == null) {
 			return;
 		}
 
 		if (inWorldSince < 0L) {
 			if (minecraft.gui.screen() == null) {
+				if (worldCreated) {
+					markWorld(minecraft, WORLD);
+				}
+
 				inWorldSince = Util.getMillis();
 				LOGGER.info("[Couchcraft/dev] Host in world, starting script");
 			}
@@ -351,33 +388,148 @@ public final class DevHarness {
 			return;
 		}
 
+		if (holdCondition != null) {
+			long held = Util.getMillis() - holdSince;
+			try {
+				boolean met = holdCondition.getAsBoolean();
+				if (!met && held < holdTimeoutMillis) {
+					return;
+				}
+
+				LOGGER.info("[Couchcraft/dev] {} after {} ms: {}", met ? "Ready" : "CHECK FAIL timed out waiting for", held, holdLabel);
+			} catch (RuntimeException e) {
+				// The player it waits on may have left. That fails this wait; the script goes on.
+				LOGGER.error("[Couchcraft/dev] CHECK FAIL waiting for '{}' threw after {} ms", holdLabel, held, e);
+			}
+
+			holdCondition = null;
+			// Later steps keep their spacing relative to the end of the wait, even if the script was already behind when it began
+			// (stalls while a shader pipeline compiles, for example).
+			inWorldSince = Util.getMillis() - STEPS.get(step - 1).atMillis();
+		}
+
+		// One step per frame at most: after a stall, a pad press and its release must still reach the pad poll in separate frames.
 		long elapsed = Util.getMillis() - inWorldSince;
-		while (step < STEPS.size() && elapsed >= STEPS.get(step).atMillis()) {
+		if (step < STEPS.size() && elapsed >= STEPS.get(step).atMillis()) {
 			Step current = STEPS.get(step++);
 			LOGGER.info("[Couchcraft/dev] t={}s {}", elapsed / 1000, current.label());
-			current.action().run();
-			if (inWorldSince < 0L) {
-				// The step started a new phase (left the world); its clock starts when the host is back in.
-				break;
+			// A late step pushes the rest back, so a check still gets its full delay after the action before it.
+			inWorldSince = Util.getMillis() - current.atMillis();
+			try {
+				current.action().run();
+			} catch (RuntimeException e) {
+				LOGGER.error("[Couchcraft/dev] CHECK FAIL step '{}' threw", current.label(), e);
 			}
 		}
 	}
 
+	/** Pauses the script until the condition holds (or the timeout passes, which is logged as a failed check). */
+	static void holdUntil(final String label, final long timeoutMillis, final BooleanSupplier condition) {
+		holdLabel = label;
+		holdSince = Util.getMillis();
+		holdTimeoutMillis = timeoutMillis;
+		holdCondition = condition;
+	}
+
+	/**
+	 * Holds until every player has finished loading their world (the client told the server it has loaded) and frames have been
+	 * smooth (< 100 ms) for about two seconds.
+	 */
+	static void holdUntilStable(final String label, final long timeoutMillis) {
+		holdUntil(label, timeoutMillis, () -> {
+			for (PlayerContext context : Couch.contexts()) {
+				LocalPlayer player = context.player();
+				if (player == null || !player.connection.hasClientLoaded()) {
+					return false;
+				}
+			}
+
+			return smoothFrames >= 120;
+		});
+	}
+
+	static void check(final String name, final boolean ok, final String detail) {
+		LOGGER.info("[Couchcraft/dev] CHECK {} {}: {}", ok ? "PASS" : "FAIL", name, detail);
+	}
+
+	/** Starts recording frame times; {@link #perfEnd()} logs them. */
+	static void perfBegin(final String label) {
+		perfLabel = label;
+		perfCount = 0;
+	}
+
+	static void perfEnd() {
+		if (perfLabel == null || perfCount < 2) {
+			perfLabel = null;
+			return;
+		}
+
+		long[] frames = java.util.Arrays.copyOf(PERF_FRAMES, perfCount);
+		java.util.Arrays.sort(frames);
+		long total = 0L;
+		for (long frame : frames) {
+			total += frame;
+		}
+
+		double avgMs = total / 1.0E6 / frames.length;
+		Runtime runtime = Runtime.getRuntime();
+		LOGGER.info(
+			"[Couchcraft/dev] PERF {} players={} frames={} fps={} avgMs={} p50Ms={} p95Ms={} p99Ms={} maxMs={} heapMB={}/{}",
+			perfLabel,
+			Couch.contexts().size(),
+			frames.length,
+			String.format("%.1f", 1000.0 / avgMs),
+			String.format("%.2f", avgMs),
+			String.format("%.2f", frames[frames.length / 2] / 1.0E6),
+			String.format("%.2f", frames[(int)(frames.length * 0.95)] / 1.0E6),
+			String.format("%.2f", frames[(int)(frames.length * 0.99)] / 1.0E6),
+			String.format("%.2f", frames[frames.length - 1] / 1.0E6),
+			(runtime.totalMemory() - runtime.freeMemory()) >> 20,
+			runtime.maxMemory() >> 20
+		);
+		perfLabel = null;
+	}
+
+	/**
+	 * The gameplay and shaders suites clear and rebuild a large area around the host and change world rules, so they refuse an
+	 * existing world the harness did not create: {@code -PcouchDev} may name a world someone plays in.
+	 */
 	private static void openOrCreate(final Minecraft minecraft, final String name) {
 		if (minecraft.getLevelSource().levelExists(name)) {
+			if (SCRIPT && !SUITE.equals("session") && !Files.exists(minecraft.getLevelSource().getLevelPath(name).resolve(WORLD_MARKER))) {
+				LOGGER.error(
+					"[Couchcraft/dev] CHECK FAIL world '{}' was not created by the dev harness, and the {} suite would build over it. Use a new world name.",
+					name, SUITE
+				);
+				minecraft.stop();
+				return;
+			}
+
 			LOGGER.info("[Couchcraft/dev] Opening test world '{}'", name);
 			minecraft.createWorldOpenFlows().openWorld(name, () -> minecraft.gui.setScreen(new TitleScreen()));
 		} else {
 			LOGGER.info("[Couchcraft/dev] Creating test world '{}'", name);
+			worldCreated = true;
 			LevelSettings settings = new LevelSettings(
 				name, GameType.CREATIVE, new LevelSettings.DifficultySettings(Difficulty.PEACEFUL, false, false), true, WorldDataConfiguration.DEFAULT
 			);
+			WorldOptions options = SUITE.equals("session") ? WorldOptions.defaultWithRandomSeed() : new WorldOptions(FIXED_SEED, true, false);
 			minecraft.createWorldOpenFlows()
-				.createFreshLevel(name, settings, WorldOptions.defaultWithRandomSeed(), WorldPresets::createNormalWorldDimensions, new TitleScreen());
+				.createFreshLevel(name, settings, options, WorldPresets::createNormalWorldDimensions, new TitleScreen());
 		}
 	}
 
-	private static void capture(final String label) {
+	private static void markWorld(final Minecraft minecraft, final String name) {
+		try {
+			Files.writeString(
+				minecraft.getLevelSource().getLevelPath(name).resolve(WORLD_MARKER), "Test world made by Couchcraft's dev harness. Its suites may overwrite it.\n"
+			);
+		} catch (IOException e) {
+			LOGGER.warn("[Couchcraft/dev] Could not mark '{}' as a test world; the arena suites will not reopen it", name, e);
+		}
+	}
+
+	static void capture(final String label) {
 		pendingCapture = label;
 	}
 

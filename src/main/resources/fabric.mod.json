@@ -3,9 +3,12 @@
 	"id": "couchcraft",
 	"version": "${version}",
 	"name": "Couchcraft",
-	"description": "True single-client split screen. Up to four players on one Minecraft window, one process, one world — controllers first, like the old days.",
+	"description": "True single-client split screen. Up to four players on one Minecraft window, one process, one world — controllers first, like the old days. Works on Vulkan and OpenGL, with Sodium and Iris shaders.",
 	"authors": [
 		"Zortos"
+	],
+	"contributors": [
+		"Alomare"
 	],
 	"license": "MIT",
 	"icon": "assets/couchcraft/icon.png",
@@ -20,15 +23,16 @@
 		]
 	},
 	"mixins": [
-		"couchcraft.mixins.json"
+		"couchcraft.mixins.json",
+		"couchcraft.compat.iris.mixins.json",
+		"couchcraft.compat.journeymap.mixins.json",
+		"couchcraft.compat.sound_physics_remastered.mixins.json",
+		"couchcraft.compat.xaerolib.mixins.json",
+		"couchcraft.compat.xaerominimap.mixins.json"
 	],
 	"depends": {
-		"fabricloader": ">=0.19.5",
-		"minecraft": "~26.3",
+		"fabricloader": ">=0.20.1",
+		"minecraft": "~26.4.1",
 		"java": ">=25"
-	},
-	"breaks": {
-		"sodium": "*",
-		"iris": "*"
 	}
 }

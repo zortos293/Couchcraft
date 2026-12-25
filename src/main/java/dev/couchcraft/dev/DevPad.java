@@ -39,6 +39,8 @@ final class DevPad {
 
 			this.joystick = SDLJoystick.SDL_OpenJoystick(id);
 			LOGGER.info("[Couchcraft/dev] Virtual pad attached (id {})", id);
+			this.trigger(SDLGamepad.SDL_GAMEPAD_AXIS_LEFT_TRIGGER, false);
+			this.trigger(SDLGamepad.SDL_GAMEPAD_AXIS_RIGHT_TRIGGER, false);
 			return this.joystick != 0L;
 		}
 	}
@@ -47,7 +49,15 @@ final class DevPad {
 		SDLJoystick.SDL_SetJoystickVirtualButton(this.joystick, button, down);
 	}
 
-	/** @param value -1..1 (triggers 0..1) */
+	/**
+	 * A virtual gamepad's trigger takes the whole joystick axis range: SDL reports the minimum as released and 0 as half pulled,
+	 * so a trigger left at 0 reads as held by a pad with a release threshold below one half.
+	 */
+	void trigger(final int axis, final boolean pulled) {
+		SDLJoystick.SDL_SetJoystickVirtualAxis(this.joystick, axis, pulled ? Short.MAX_VALUE : Short.MIN_VALUE);
+	}
+
+	/** Sticks: -1..1. Use {@link #trigger} for triggers. */
 	void axis(final int axis, final float value) {
 		SDLJoystick.SDL_SetJoystickVirtualAxis(this.joystick, axis, (short)Math.round(Math.clamp(value, -1.0F, 1.0F) * 32767.0F));
 	}

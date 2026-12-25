@@ -1,0 +1,13 @@
+{
+	"required": true,
+	"package": "dev.couchcraft.compat.journeymap.mixin",
+	"plugin": "dev.couchcraft.compat.CompatMixinPlugin",
+	"compatibilityLevel": "JAVA_25",
+	"client": [
+		"JourneyMapHudMixin",
+		"JourneyMapTickMixin"
+	],
+	"injectors": {
+		"defaultRequire": 1
+	}
+}

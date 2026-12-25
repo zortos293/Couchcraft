@@ -15,6 +15,7 @@ import dev.couchcraft.net.GuestConnector;
 import dev.couchcraft.render.Compositor;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -379,6 +380,44 @@ public final class Couch {
 		layoutDirty = true;
 	}
 
+	private static final Comparator<PlayerContext> SCREEN_ORDER = Comparator.<PlayerContext>comparingInt(context -> context.screenOrder)
+		.thenComparingInt(context -> context.slot);
+
+	/** The players in the order their viewports are laid out (top-left first). Slot order unless someone moved screens. */
+	public static List<PlayerContext> byScreen() {
+		List<PlayerContext> sorted = new ArrayList<>(CONTEXTS);
+		sorted.sort(SCREEN_ORDER);
+		return sorted;
+	}
+
+	/** Which viewport {@code context} has, counted in layout order. */
+	public static int screenOf(final PlayerContext context) {
+		return byScreen().indexOf(context);
+	}
+
+	/**
+	 * Puts {@code context} on viewport {@code screen} (layout order), and whoever had it on {@code context}'s old one. Only the
+	 * viewports change hands: slots, colors, pads, profiles and the keyboard stay with their players.
+	 */
+	public static void moveToScreen(final PlayerContext context, final int screen) {
+		List<PlayerContext> order = byScreen();
+		int from = order.indexOf(context);
+		if (from < 0 || screen < 0 || screen >= order.size() || screen == from) {
+			return;
+		}
+
+		// Renumber first, so equal orders (a slot refilled after someone moved) can't make the swap a no-op.
+		for (int i = 0; i < order.size(); i++) {
+			order.get(i).screenOrder = i;
+		}
+
+		PlayerContext other = order.get(screen);
+		other.screenOrder = from;
+		context.screenOrder = screen;
+		LOGGER.info("[Couchcraft] P{} moved to screen {}, P{} to screen {}", context.slot + 1, screen + 1, other.slot + 1, from + 1);
+		markLayoutDirty();
+	}
+
 	private static void updateLayout(final Minecraft minecraft) {
 		var window = minecraft.getWindow();
 		int width = window.getWidth();
@@ -398,6 +437,8 @@ public final class Couch {
 		}
 
 		if (!isSplit()) {
+			// Alone again: the next split starts from slot order, not from an old arrangement.
+			primary().screenOrder = 0;
 			primary().viewport = new Viewport(0, 0, width, height);
 			primary().frame = null;
 			if (wasSplit) {
@@ -411,9 +452,10 @@ public final class Couch {
 		double screenPerPixelX = (double)window.getScreenWidth() / width;
 		double screenPerPixelY = (double)window.getScreenHeight() / height;
 		List<Viewport> viewports = Layouts.compute(CONTEXTS.size(), width, height, CouchConfig.get().twoPlayerLayout());
+		List<PlayerContext> order = byScreen();
 
-		for (int i = 0; i < CONTEXTS.size(); i++) {
-			PlayerContext context = CONTEXTS.get(i);
+		for (int i = 0; i < order.size(); i++) {
+			PlayerContext context = order.get(i);
 			Viewport viewport = viewports.get(i);
 			int scale = VirtualWindow.Frame.calculateScale(viewport.width(), viewport.height(), guiScaleOption, minecraft.isEnforceUnicode());
 			context.viewport = viewport;
@@ -547,8 +589,10 @@ public final class Couch {
 			index++;
 		}
 
+		// The new player's viewport, in layout order: a guest starts with screenOrder == slot (see SCREEN_ORDER).
+		int screen = (int)CONTEXTS.stream().filter(context -> context.screenOrder < slot || context.screenOrder == slot && context.slot < slot).count();
 		List<Viewport> viewports = Layouts.compute(CONTEXTS.size() + 1, minecraft.getWindow().getWidth(), minecraft.getWindow().getHeight(), CouchConfig.get().twoPlayerLayout());
-		Viewport viewport = viewports.get(index);
+		Viewport viewport = viewports.get(screen);
 		var window = minecraft.getWindow();
 		int scale = VirtualWindow.Frame.calculateScale(viewport.width(), viewport.height(), minecraft.options.guiScale().get(), minecraft.isEnforceUnicode());
 		VirtualWindow.Frame frame = VirtualWindow.Frame.of(

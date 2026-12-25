@@ -9,6 +9,7 @@ import dev.couchcraft.context.VirtualWindow;
 import dev.couchcraft.gui.CursorHint;
 import net.minecraft.client.gui.components.AbstractWidget;
 import dev.couchcraft.mixin.access.KeyMappingAccessor;
+import dev.couchcraft.mixin.access.MouseHandlerAccessor;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.Options;
@@ -218,8 +219,8 @@ public final class PadController {
 			this.hintFramesLeft = screen instanceof CursorHint ? 20 : 0;
 			if (this.context.primary) {
 				// P1's cursor is the real mouse; leave it where it is unless the pad is what they're using.
-				this.cursorX = minecraft.mouseHandler.xpos() - originX;
-				this.cursorY = minecraft.mouseHandler.ypos() - originY;
+				this.cursorX = ((MouseHandlerAccessor)minecraft.mouseHandler).couchcraft$xpos() - originX;
+				this.cursorY = ((MouseHandlerAccessor)minecraft.mouseHandler).couchcraft$ypos() - originY;
 			} else {
 				this.cursorX = screenWidth / 2.0;
 				this.cursorY = screenHeight / 2.0;
@@ -227,8 +228,8 @@ public final class PadController {
 			}
 		} else if (this.context.primary) {
 			// The real mouse may have moved since last frame; follow it.
-			this.cursorX = minecraft.mouseHandler.xpos() - originX;
-			this.cursorY = minecraft.mouseHandler.ypos() - originY;
+			this.cursorX = ((MouseHandlerAccessor)minecraft.mouseHandler).couchcraft$xpos() - originX;
+			this.cursorY = ((MouseHandlerAccessor)minecraft.mouseHandler).couchcraft$ypos() - originY;
 		}
 
 		if (this.hintFramesLeft > 0) {
@@ -291,7 +292,7 @@ public final class PadController {
 		}
 
 		if (pad.pressed(Gamepad.B) || pad.pressed(Gamepad.START) && screen instanceof PauseScreen) {
-			screen.keyPressed(new KeyEvent(InputConstants.KEY_ESCAPE, SDLK_ESCAPE, 0));
+			screen.keyPressed(new KeyEvent(InputConstants.KEY_ESCAPE, SDLK_ESCAPE, 0, false));
 		}
 	}
 

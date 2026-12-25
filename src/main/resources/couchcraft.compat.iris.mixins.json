@@ -1,0 +1,18 @@
+{
+	"required": true,
+	"package": "dev.couchcraft.compat.iris.mixin",
+	"plugin": "dev.couchcraft.compat.CompatMixinPlugin",
+	"compatibilityLevel": "JAVA_25",
+	"client": [
+		"IrisAccessor",
+		"IrisMixin",
+		"IrisRenderingPipelineMixin",
+		"PipelineManagerMixin",
+		"SodiumTerrainPipelinesMixin",
+		"SystemTimeUniformsMixin",
+		"VanillaRenderingPipelineMixin"
+	],
+	"injectors": {
+		"defaultRequire": 1
+	}
+}
